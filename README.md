@@ -216,7 +216,7 @@ E:\Python313\python.exe tools/ui_preview_audit.py
 
 **发布流程**：更新版本 → 编译固件与 Win 程序 → 在本地 `firmware/` 打包 → 把 `Winsp32_Screen_Controler.bin`、`Winsp32_Screen_Controler_vX.Y.Z_ota.bin`、`Winsp32_Screen_Controler_vX.Y.Z_full_flash.zip`、`SensorAutoRotateNet_vX.Y.Z.zip` 全部作为 **GitHub Release 资产**上传（`firmware/` 目录本身不入库、不再使用）→ 打 tag `vX.Y.Z`。OTA 按 tag 判断版本、仅走 Release 资产直连；`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。
 
-**协作约束**：每次构建 Windows 端后必须杀旧实例并重启、确认进程存活；需要用户物理操作（转板、按键、插拔）必须先确认用户在场；AI 助手禁止主动触发 OTA（只允许 `VER` / `STATUS` 只读查询）。
+**协作约束**（2026-12-19 更新）：每次构建 Windows 端后必须杀旧实例并重启、确认进程存活；**BOOT + 插拔 Type-C 的物理烧录必须先确认用户在场**；**OTA 与 CDC 直传更新可由 AI 自动执行**（`VER` / `STATUS` 只读查询亦可）。
 
 ---
 

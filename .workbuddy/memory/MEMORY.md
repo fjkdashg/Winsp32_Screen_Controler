@@ -1,5 +1,8 @@
 # display-auto-rotate 长期笔记（精简整合 2026-12-19）
 
+> 索引：**构建/编译/工具链/烧录/发布**详见同目录 `BUILD-TOOLS.md`（唯一权威，最新有效版）；
+> 本文件侧重架构约定、关键坑与 UI 杂项。历史过程见 `YYYY-MM-DD.md`（只读追溯）。
+
 ## 环境与路径
 - 固件框架 `E:\.espressif\v6.1\esp-idf`；工具链 `E:\.espressif\tools`（2026-12-19 由 `C:\Espressif\tools` 与 `C:\Users\Ander\.espressif\tools` 合并迁移，源目录已永久删除，C 盘释放 13.31GB）。
 - 激活：PowerShell 点源 `E:\.espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1`（执行策略受限时 `-ExecutionPolicy Bypass`）；`idf.py --version` = ESP-IDF v6.1，gcc/xtensa 15.2.0，CMake 4.0.3。
@@ -10,7 +13,7 @@
 - 顶层页面顺序 `-1设置→0时钟→1传感器→2PC状态`（`PAGE_ORDER` 在 `main/ui/ui.c`）；设置页 5 子视图 0~4。
 - 页面 2 = CPU/内存/GPU/显存/网速/磁盘；CDC 9 字段 `SYS cpu,mem,gpu,vram,rx,tx,disk,dr,dw\n`（rx 在 tx 前，3s 无数据显示 WAIT）。
 - PC 托盘只有「本地固件更新」（原生无参 `OpenFileDialog`，默认目录 `last_firmware_dir` 初值 `E:\Cmaker`）和「WiFi同步」（设备 SCAN 2.4G）；勿恢复网络下载。
-- 每次构建 Windows 端后杀旧实例并重启确认进程存活；需用户物理操作先确认在场。
+- 每次构建 Windows 端后杀旧实例并重启确认进程存活；BOOT+插拔 Type-C 物理烧录须确认用户在场，OTA/CDC 更新可自动执行（2026-12-19 更新）。
 
 ## 关键坑与结论
 - HID：勿提供 0x008F Simple Orientation（唯一 Code 10 源）；selector 槽位非 0 致 0007，需 `'v'` 切 value_mode1 + 整设备重启。`SP_DEVICE_INTERFACE_DETAIL_DATA_W` 路径偏移=4。

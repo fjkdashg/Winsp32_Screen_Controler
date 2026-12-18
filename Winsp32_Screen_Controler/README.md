@@ -153,7 +153,7 @@ pnputil /restart-device "USB\VID_303A&PID_1014\183-V4"
 4. 下载完成后用户点「重启」才切换。**失败不覆盖当前分区**；TLS 用 mbedTLS bundle 正常校验。
 5. 从 v20.0.0 起，firmware/ 目录不再纳入仓库、jsDelivr CDN 回退已移除，OTA 仅走 GitHub Release 资产直连。
 
-> **AI 助手禁止主动触发 OTA**，只允许 `VER` / `STATUS` 只读查询。
+> **协作约束（2026-12-19 更新）**：BOOT + 插拔 Type-C 的物理烧录须先确认用户在场；OTA 与 CDC 直传更新可由 AI 自动执行（`VER` / `STATUS` 只读查询亦可）。
 
 ### CDC 命令
 

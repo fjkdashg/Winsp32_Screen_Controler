@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Drawing;
 using System.IO;
 using System.Threading;
@@ -25,6 +26,29 @@ namespace SensorAutoRotate
         private readonly SemaphoreSlim _cdcLease = new SemaphoreSlim(1, 1);
         private volatile int _lastReportedQuad = -1; // 固件最近报告的方向象限（0-3），仅用于状态显示
         private ToolStripMenuItem _flashMenuItem;   // 用菜单项禁用防重入（WinForm 原生，无需手动锁）
+        private BackgroundWorker _flashWorker;      // 本地固件更新的后台工作者（DoWork 传输，ProgressChanged 报进度）
+
+        // BackgroundWorker.RunWorkerAsync 的参数
+        private sealed class FlashArgs
+        {
+            public string Path;
+            public long Size;
+            public string Sha;
+        }
+
+        // ProgressChanged 的用户状态：null=状态文本，FlashProgressArgs=进度
+        private sealed class FlashProgressArgs
+        {
+            public int Done;
+            public int Total;
+        }
+
+        // RunWorkerCompleted 的结果
+        private sealed class FlashResult
+        {
+            public bool Ok;
+            public string Msg;
+        }
 
         public void Run()
         {
@@ -316,87 +340,130 @@ namespace SensorAutoRotate
                 return false;
             }
 
-            // 用户已确认，此刻才抢租约。租约等待放后台线程，避免阻塞 UI 线程。
-            AppLog.Write("本地固件更新: 启动 CDC 传输后台任务");
-            Task.Run(() =>
-            {
-                try
-                {
-                    AppLog.Write("本地固件更新: 等待 CDC 串口租约…");
-                    if (!_cdcLease.Wait(TimeSpan.FromSeconds(8)))
-                    {
-                        AppLog.Write("本地固件更新: 获取串口租约超时（SYS 上报可能卡住）");
-                        PostUi(() => CopyableDialog.Info(
-                            "串口正忙，无法开始传输。\n可能 PC 状态上报卡住了串口，请重启本程序后重试。", "本地固件更新"));
-                        return;
-                    }
-                    AppLog.Write("本地固件更新: 已获取串口租约");
-                    try { LocalFlashImpl(path, size, sha); }
-                    finally
-                    {
-                        _cdcLease.Release();
-                        AppLog.Write("本地固件更新: 已释放串口租约");
-                    }
-                }
-                finally
-                {
-                    RestoreFlashMenu();   // 传输全程菜单项禁用，结束后恢复
-                }
-            });
+            // 用户已确认，交给 BackgroundWorker：DoWork 后台传输，
+            // ProgressChanged / RunWorkerCompleted 由组件自动编组回 UI 线程。
+            AppLog.Write("本地固件更新: 启动 BackgroundWorker 传输");
+            var args = new FlashArgs { Path = path, Size = size, Sha = sha };
+            StartFlashWorker(args);
             return true;
         }
 
-        private void LocalFlashImpl(string path, long size, string sha)
+        /// <summary>用 BackgroundWorker 跑一次 CDC 固件传输。必须在 UI 线程调用。</summary>
+        private void StartFlashWorker(FlashArgs args)
         {
-            FlashProgressForm win = null;
-            try
-            {
-                string port = CdcPortFinder.Find();
-                if (string.IsNullOrEmpty(port))
-                    throw new Exception("未找到固件 CDC 串口（VID_303A/PID_1014），请确认设备已连接。");
+            // 进度窗与 BackgroundWorker 都在 UI 线程创建：组件据此捕获 UI 的
+            // SynchronizationContext，ProgressChanged/RunWorkerCompleted 自动回到 UI 线程。
+            var win = new FlashProgressForm();
+            win.Show();
 
-                while (true)
+            var bw = new BackgroundWorker
+            {
+                WorkerReportsProgress = true,
+                WorkerSupportsCancellation = true
+            };
+            _flashWorker = bw;
+
+            // 取消按钮：既通知 token 让串口读取中断，也请求 worker 取消。
+            win.CancelRequested += () =>
+            {
+                try { bw.CancelAsync(); } catch { }
+            };
+
+            bw.DoWork += (s, e) =>
+            {
+                AppLog.Write("本地固件更新[DoWork]: 等待 CDC 串口租约…");
+                if (!_cdcLease.Wait(TimeSpan.FromSeconds(8)))
+                    throw new Exception("串口正忙，无法开始传输。\n可能 PC 状态上报卡住了串口，请重启本程序后重试。");
+                AppLog.Write("本地固件更新[DoWork]: 已获取串口租约");
+                try
                 {
-                    string expected = FirmwareTransfer.ParseVersion(Path.GetFileNameWithoutExtension(path));
-                    string deviceSha = null;
-                    try
-                    {
-                        OnUi(() => { win = new FlashProgressForm(); win.Show(); });
-                        win.SetStatus("打开串口 " + port + "…");
-                        using (var ser = CdcPort.Open(port))
-                            deviceSha = FirmwareTransfer.Transfer(ser, path,
-                                (d, t) => PostUi(() => win?.SetProgress(d, t)),
-                                s => PostUi(() => win?.SetStatus(s)), win.Token);
-                        AppLog.Write("本地固件更新: 传输完成 SHA " + deviceSha);
-
-                        var result = FirmwareTransfer.WaitReboot(expected,
-                            s => PostUi(() => win?.SetStatus(s)), win.Token);
-                        CloseWin(win); win = null;
-                        string finalMsg = result.msg + "\n\n本地 SHA256：" + sha + "\n设备 SHA256：" + deviceSha;
-                        OnUi(() => CopyableDialog.Info(finalMsg, "本地固件更新"));
-                        return;
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        CloseWin(win); win = null;
-                        return;   // 用户取消，不重试
-                    }
-                    catch (Exception ex)
-                    {
-                        AppLog.Write("本地固件更新失败: " + ex);
-                        CloseWin(win); win = null;
-                        bool retry = OnUi(() => CopyableDialog.Show(ex.Message + "\n\n是否重试？",
-                            "本地固件更新失败", cancelText: "取消", okText: "重试") == DialogResult.OK);
-                        if (!retry) return;
-                    }
+                    // SYS 线程刚失去租约，可能仍在 ClosePort；等驱动释放 COM4，
+                    // 避免 Open 撞 Access denied 触发 USB-CDC 原生层崩溃。
+                    Thread.Sleep(500);
+                    e.Result = DoFlashWork(args, win.Token,
+                        (msg) => bw.ReportProgress(0, msg),
+                        (done, total) => bw.ReportProgress(1, new FlashProgressArgs { Done = done, Total = total }));
                 }
-            }
-            catch (Exception ex)
+                catch (OperationCanceledException)
+                {
+                    e.Cancel = true;   // 取消不当成失败，避免弹“是否重试”
+                }
+                finally
+                {
+                    _cdcLease.Release();
+                    AppLog.Write("本地固件更新[DoWork]: 已释放串口租约");
+                }
+            };
+
+            // 自动在 UI 线程执行：进度窗内部再 BeginInvoke 一次只是同线程投递，开销可忽略。
+            bw.ProgressChanged += (s, e) =>
             {
-                AppLog.Write("本地固件更新异常: " + ex);
+                if (e.ProgressPercentage == 1 && e.UserState is FlashProgressArgs p)
+                    win.SetProgress(p.Done, p.Total);
+                else if (e.UserState is string msg)
+                    win.SetStatus(msg);
+            };
+
+            bw.RunWorkerCompleted += (s, e) =>
+            {
                 CloseWin(win);
-                OnUi(() => CopyableDialog.Info("更新失败：" + ex.Message, "本地固件更新"));
+                _flashWorker = null;
+                RestoreFlashMenu();
+
+                if (e.Cancelled)
+                {
+                    AppLog.Write("本地固件更新: 用户取消");
+                    return;
+                }
+                if (e.Error != null)
+                {
+                    AppLog.Write("本地固件更新失败: " + e.Error);
+                    bool retry = CopyableDialog.Show(e.Error.Message + "\n\n是否重试？",
+                        "本地固件更新失败", cancelText: "取消", okText: "重试") == DialogResult.OK;
+                    if (retry) StartFlashWorker(args);   // 重试：新建 worker + 进度窗
+                    return;
+                }
+                var r = (FlashResult)e.Result;
+                if (r != null && r.Ok)
+                {
+                    string finalMsg = r.Msg + "\n\n本地 SHA256：" + args.Sha;
+                    CopyableDialog.Info(finalMsg, "本地固件更新");
+                }
+                else if (r != null)
+                {
+                    CopyableDialog.Info(r.Msg, "本地固件更新");
+                }
+            };
+
+            bw.RunWorkerAsync();
+        }
+
+        /// <summary>真正的 CDC 传输逻辑，运行在 DoWork 后台线程。失败抛异常，取消抛 OperationCanceledException。</summary>
+        private static FlashResult DoFlashWork(FlashArgs args, CancellationToken token,
+            Action<string> reportStatus, Action<int, int> reportProgress)
+        {
+            reportStatus("查找固件 CDC 串口…");
+            string port = CdcPortFinder.Find();
+            if (string.IsNullOrEmpty(port))
+                throw new Exception("未找到固件 CDC 串口（VID_303A/PID_1014），请确认设备已连接。");
+
+            string expected = FirmwareTransfer.ParseVersion(Path.GetFileNameWithoutExtension(args.Path));
+            reportStatus("打开串口 " + port + "…");
+            string deviceSha;
+            using (var ser = CdcPort.Open(port))
+            {
+                deviceSha = FirmwareTransfer.Transfer(ser, args.Path,
+                    (d, t) => reportProgress(d, t),
+                    s => reportStatus(s), token);
             }
+            AppLog.Write("本地固件更新: 传输完成 SHA " + deviceSha);
+
+            var result = FirmwareTransfer.WaitReboot(expected, s => reportStatus(s), token);
+            return new FlashResult
+            {
+                Ok = result.ok,
+                Msg = result.msg + "\n\n本地 SHA256：" + args.Sha + "\n设备 SHA256：" + deviceSha
+            };
         }
 
         private static string PickFirmware()

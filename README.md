@@ -149,7 +149,7 @@ SensorAutoRotateNet.exe --test-picker          # 隔离测试文件选择框
 | 路径 | 内容 |
 |---|---|
 | `Winsp32_Screen_Controler/` | 固件主工程（ESP-IDF v6.1，源码按 `app/drivers/ui/usb/net` 分模块） |
-| `host/SensorAutoRotateCSharp/` | Windows 端 C#/.NET 8 WinForms 源码（`Cdc/` `Config/` `Hardware/` `Ui/`） |
+| `Winsp32_WindowsHost/` | Windows 端 C#/.NET 8 WinForms 源码（`Cdc/` `Config/` `Hardware/` `Ui/`） |
 | `firmware/` | 本地打包暂存目录（**不入库**；固件与 Win 端资产一律作为 GitHub Release 资产分发） |
 | `tools/` | 字库生成 `gen_font_cn.py`、界面预览审计 `ui_preview_audit.py`、CDC 发送/读日志与旋转观察脚本 |
 | `ui_previews/` | 全部界面预览 PNG 与 `check_report.txt` |
@@ -191,7 +191,7 @@ $env:PYTHONUTF8=1
 idf.py -C "Winsp32_Screen_Controler" build
 
 # Windows 端（发布单文件）
-& "E:\dotNet_SDK_8\dotnet.exe" publish "host/SensorAutoRotateCSharp/SensorAutoRotate.csproj" `
+& "E:\dotNet_SDK_8\dotnet.exe" publish "Winsp32_WindowsHost/SensorAutoRotate.csproj" `
   -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o bin/publish
 
@@ -207,11 +207,11 @@ E:\Python313\python.exe tools/ui_preview_audit.py
 | 字段 | 递增条件 | 固件操作 | Windows 端操作 |
 |---|---|---|---|
 | 构建序号 b | 每次成功构建自动 +1 | CMake 读 `version_build.txt` 编入固件，`tools/bump_build.py` 链接后 +1 | csproj 读 `version_build.txt` 编入程序集，`Publish` 后 `tools/bump_version.py build` +1 |
-| 次版本 m | 新增功能，b 归 0 | `python Winsp32_Screen_Controler/tools/bump_version.py minor` | `python host/SensorAutoRotateCSharp/tools/bump_version.py minor` |
-| 主版本 M | 重大方案变更，m/b 归 0 | `python Winsp32_Screen_Controler/tools/bump_version.py major --major-confirm`（须人工确认） | `python host/SensorAutoRotateCSharp/tools/bump_version.py major --major-confirm`（须人工确认） |
+| 次版本 m | 新增功能，b 归 0 | `python Winsp32_Screen_Controler/tools/bump_version.py minor` | `python Winsp32_WindowsHost/tools/bump_version.py minor` |
+| 主版本 M | 重大方案变更，m/b 归 0 | `python Winsp32_Screen_Controler/tools/bump_version.py major --major-confirm`（须人工确认） | `python Winsp32_WindowsHost/tools/bump_version.py major --major-confirm`（须人工确认） |
 
 - 固件版本真源文件：`Winsp32_Screen_Controler/version_build.txt` + `CMakeLists.txt` 中的 `project(... VERSION M.m.${VERSION_BUILD_STR})`。
-- Windows 端版本真源文件：`host/SensorAutoRotateCSharp/version_major.txt` / `version_minor.txt` / `version_build.txt`，由 csproj 注入 `AssemblyVersion` / `FileVersion` / `InformationalVersion`，托盘「显示状态」可见。
+- Windows 端版本真源文件：`Winsp32_WindowsHost/version_major.txt` / `version_minor.txt` / `version_build.txt`，由 csproj 注入 `AssemblyVersion` / `FileVersion` / `InformationalVersion`，托盘「显示状态」可见。
 - 两端当前均为 **20.0.0**。
 
 **发布流程**：更新版本 → 编译固件与 Win 程序 → 在本地 `firmware/` 打包 → 把 `Winsp32_Screen_Controler.bin`、`Winsp32_Screen_Controler_vX.Y.Z_ota.bin`、`Winsp32_Screen_Controler_vX.Y.Z_full_flash.zip`、`SensorAutoRotateNet_vX.Y.Z.zip` 全部作为 **GitHub Release 资产**上传（`firmware/` 目录本身不入库、不再使用）→ 打 tag `vX.Y.Z`。OTA 按 tag 判断版本、仅走 Release 资产直连；`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。

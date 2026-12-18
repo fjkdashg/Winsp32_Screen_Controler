@@ -49,7 +49,7 @@ $env:PATH = 'E:\dotNet_SDK_8;' + $env:PATH
 ## 3. 项目结构
 
 ```
-host/SensorAutoRotateCSharp/
+Winsp32_WindowsHost/
   SensorAutoRotate.csproj          # net8.0-windows10.0.19041.0, UseWindowsForms=true
   Program.cs                       # 入口、命令行参数、单实例闸门
   AppState.cs                      # 全局状态、配置、日志、串口租约
@@ -220,10 +220,10 @@ SemaphoreSlim _cdcLease = new(1, 1);
 
 ```powershell
 & 'E:\dotNet_SDK_8\dotnet.exe' publish `
-  host\SensorAutoRotateCSharp\SensorAutoRotate.csproj `
+  Winsp32_WindowsHost\SensorAutoRotate.csproj `
   -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
-  -o host\SensorAutoRotateCSharp\bin
+  -o Winsp32_WindowsHost\bin
 ```
 
 产物为单个 `SensorAutoRotate.exe`。建议**新 exe 用不同文件名**（如 `SensorAutoRotateNet.exe`）与 Python 版并存，避免自启动项冲突；验证通过后再切换。

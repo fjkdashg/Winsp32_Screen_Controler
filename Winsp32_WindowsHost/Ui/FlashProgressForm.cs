@@ -14,6 +14,9 @@ namespace SensorAutoRotate.Ui
         private readonly Button _cancel;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
 
+        /// <summary>用户点“取消”时触发，宿主据此调用 BackgroundWorker.CancelAsync()。</summary>
+        public event Action CancelRequested;
+
         public CancellationToken Token => _cts.Token;
         public bool Cancelled => _cts.IsCancellationRequested;
 
@@ -35,6 +38,7 @@ namespace SensorAutoRotate.Ui
             _cancel.Click += (s, e) =>
             {
                 _cts.Cancel();
+                CancelRequested?.Invoke();
                 _cancel.Enabled = false;
                 _status.Text = "正在取消…";
             };
@@ -72,7 +76,11 @@ namespace SensorAutoRotate.Ui
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             // 用户直接关窗也视为取消
-            if (!_cts.IsCancellationRequested) _cts.Cancel();
+            if (!_cts.IsCancellationRequested)
+            {
+                _cts.Cancel();
+                CancelRequested?.Invoke();
+            }
             base.OnFormClosing(e);
         }
     }

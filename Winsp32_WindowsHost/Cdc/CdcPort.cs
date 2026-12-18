@@ -63,14 +63,14 @@ namespace SensorAutoRotate.Cdc
             Exception last = null;
             for (int i = 0; i < tries; i++)
             {
+                var ser = new SerialPort(port, 115200)
+                {
+                    ReadTimeout = readTimeoutMs,
+                    WriteTimeout = writeTimeoutMs,
+                    Encoding = Encoding.UTF8   // 中文 SSID 走 UTF-8，默认 ASCII 会解码成 ?
+                };
                 try
                 {
-                    var ser = new SerialPort(port, 115200)
-                    {
-                        ReadTimeout = readTimeoutMs,
-                        WriteTimeout = writeTimeoutMs,
-                        Encoding = Encoding.UTF8   // 中文 SSID 走 UTF-8，默认 ASCII 会解码成 ?
-                    };
                     ser.Open();
                     ser.DtrEnable = true;
                     Thread.Sleep(300);
@@ -80,11 +80,18 @@ namespace SensorAutoRotate.Cdc
                 catch (Exception ex)
                 {
                     last = ex;
-                    AppLogCompat.Log("打开 " + port + " 失败(第" + (i + 1) + "次): " + ex.Message);
-                    if (i < tries - 1) Thread.Sleep(delayMs);
+                    // 打开失败的实例必须 Dispose，否则半开的 COM 句柄会残留，
+                    // 下一次 Open 继续撞 Access denied，甚至触发 USB-CDC 原生层崩溃。
+                    try { ser.Dispose(); } catch { }
+                    bool denied = ex is UnauthorizedAccessException ||
+                                  ex.Message.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0;
+                    AppLogCompat.Log("打开 " + port + " 失败(第" + (i + 1) + "次, " +
+                        ex.GetType().Name + (denied ? ", 端口占用" : "") + "): " + ex.Message);
+                    // 端口被占用多半是另一线程正在关闭，给更长的释放窗口。
+                    if (i < tries - 1) Thread.Sleep(denied ? Math.Max(delayMs, 1200) : delayMs);
                 }
             }
-            throw new IOException("无法打开 " + port + "：" + last?.Message);
+            throw new IOException("无法打开 " + port + "：" + last?.GetType().Name + ": " + last?.Message);
         }
 
         public void WriteLine(string line)

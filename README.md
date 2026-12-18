@@ -37,7 +37,7 @@
 
 - **WiFi同步**：由设备执行 `SCAN` 扫描附近 2.4G AP 并回传，Windows 托盘窗口显示 `SSID [信号, 信道]`，选网络、输密码后经 CDC 写入设备 NVS（不依赖 Windows 位置权限，不保存 Windows 网络密码）。
 - **本地固件更新**：Windows 托盘选择本地 `.bin`，经 CDC 分帧直传备用 OTA 分区，逐帧 CRC16 + 全包 SHA256 校验，失败不变砖。
-- **屏幕 OTA**：设置页「固件更新」由用户手动触发，检查 GitHub Release 下载 `Winsp32_Screen_Controler.bin`；失败可用 jsDelivr CDN 回退。**开机不自动检查/下载**，下载完成后必须由用户点「重启」才生效。
+- **屏幕 OTA**：设置页「固件更新」由用户手动触发，直接从 GitHub Release 资产下载 `Winsp32_Screen_Controler.bin`（无 CDN 回退）。**开机不自动检查/下载**，下载完成后必须由用户点「重启」才生效。
 
 ### 4. 触摸与息屏
 
@@ -150,7 +150,7 @@ SensorAutoRotateNet.exe --test-picker          # 隔离测试文件选择框
 |---|---|
 | `Winsp32_Screen_Controler/` | 固件主工程（ESP-IDF v6.1，源码按 `app/drivers/ui/usb/net` 分模块） |
 | `host/SensorAutoRotateCSharp/` | Windows 端 C#/.NET 8 WinForms 源码（`Cdc/` `Config/` `Hardware/` `Ui/`） |
-| `firmware/` | 固件发布包归档（`Winsp32_Screen_Controler*.bin`、带版本 OTA 包、全量烧录 zip、`ota-vX.Y.Z/`） |
+| `firmware/` | 本地打包暂存目录（**不入库**；固件与 Win 端资产一律作为 GitHub Release 资产分发） |
 | `tools/` | 字库生成 `gen_font_cn.py`、界面预览审计 `ui_preview_audit.py`、CDC 发送/读日志与旋转观察脚本 |
 | `ui_previews/` | 全部界面预览 PNG 与 `check_report.txt` |
 | `01-项目经验总结.md` | Windows Sensor HID 合规要点、排障经验、UI 迭代记录 |
@@ -165,7 +165,7 @@ Winsp32_Screen_Controler/main/
 ├── drivers/    imu_qmi8658、lcd_st7789、touch_cst816、power_axp2101、screen_timeout
 ├── ui/         ui.c（PAGE_ORDER）、ui_font.c、ui_page_*.c、ui_settings_*.c
 ├── usb/        TinyUSB 复合设备、HID 报告与变体、CDC 日志与命令解析
-└── net/        Wi-Fi 管理（含 SCAN）、OTA（GitHub Releases + CDN 回退）、CDC 固件写入
+└── net/        Wi-Fi 管理（含 SCAN）、OTA（GitHub Release 资产直连）、CDC 固件写入
 ```
 
 Windows 端模块：`TrayApp.cs`（托盘与状态循环）、`Program.cs`（CLI 与启动）、`Cdc/`（串口、帧协议、SHA、WiFi、固件直传）、`Hardware/`（屏幕旋转、系统指标）、`Ui/`（WinForms 对话框）、`Config/`（配置持久化）、`SelfTest.cs`（自检）。
@@ -214,7 +214,7 @@ E:\Python313\python.exe tools/ui_preview_audit.py
 - Windows 端版本真源文件：`host/SensorAutoRotateCSharp/version_major.txt` / `version_minor.txt` / `version_build.txt`，由 csproj 注入 `AssemblyVersion` / `FileVersion` / `InformationalVersion`，托盘「显示状态」可见。
 - 两端当前均为 **20.0.0**。
 
-**发布流程**：更新版本 → 编译固件与 Win 程序 → 把 `build/Winsp32_Screen_Controler.bin` 上传为 Release 资产 `Winsp32_Screen_Controler.bin` → 归档带版本 OTA 包、全量烧录包与 `SensorAutoRotateNet_vX.Y.Z.zip` 到仓库根 `firmware/` → 打 tag `vX.Y.Z`。OTA 按 tag 判断版本；`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。
+**发布流程**：更新版本 → 编译固件与 Win 程序 → 在本地 `firmware/` 打包 → 把 `Winsp32_Screen_Controler.bin`、`Winsp32_Screen_Controler_vX.Y.Z_ota.bin`、`Winsp32_Screen_Controler_vX.Y.Z_full_flash.zip`、`SensorAutoRotateNet_vX.Y.Z.zip` 全部作为 **GitHub Release 资产**上传（`firmware/` 目录本身不入库、不再使用）→ 打 tag `vX.Y.Z`。OTA 按 tag 判断版本、仅走 Release 资产直连；`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。
 
 **协作约束**：每次构建 Windows 端后必须杀旧实例并重启、确认进程存活；需要用户物理操作（转板、按键、插拔）必须先确认用户在场；AI 助手禁止主动触发 OTA（只允许 `VER` / `STATUS` 只读查询）。
 

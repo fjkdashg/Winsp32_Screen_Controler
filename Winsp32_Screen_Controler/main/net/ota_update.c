@@ -368,41 +368,6 @@ static bool http_get_text(const char *url)
     return true;
 }
 
-/* 解析 tag -> commit SHA。轻量 tag 一步可得；附注 tag 需再解一层。
- * 得到不可变的 commit SHA 后，CDN 回退 URL 用 @<sha>，永不踩 tag 缓存。 */
-static bool fetch_tag_commit_sha(const char *tag, char *sha, size_t sha_len)
-{
-    char url[192];
-    snprintf(url, sizeof(url), "https://api.github.com/repos/%s/%s/git/ref/tags/%s",
-             OTA_GITHUB_OWNER, OTA_GITHUB_REPO, tag);
-    if (!http_get_text(url)) {
-        return false;
-    }
-    const char *obj = strstr(s_http_buf, "\"object\"");
-    if (!obj) {
-        return false;
-    }
-    char type[16];
-    if (!json_get_string(obj, "type", type, sizeof(type)) ||
-        !json_get_string(obj, "sha", sha, sha_len)) {
-        return false;
-    }
-    if (strcmp(type, "tag") == 0) {
-        /* 附注 tag：object.sha 是 tag 对象，再解一层拿 commit SHA */
-        snprintf(url, sizeof(url), "https://api.github.com/repos/%s/%s/git/tags/%s",
-                 OTA_GITHUB_OWNER, OTA_GITHUB_REPO, sha);
-        if (!http_get_text(url)) {
-            return false;
-        }
-        const char *obj2 = strstr(s_http_buf, "\"object\"");
-        if (!obj2 || !json_get_string(obj2, "sha", sha, sha_len)) {
-            return false;
-        }
-    }
-    ESP_LOGI(TAG, "tag %s -> commit %.12s", tag, sha);
-    return true;
-}
-
 /* ---------------- OTA 任务 ---------------- */
 static void ota_task(void *arg)
 {
@@ -450,43 +415,25 @@ static void ota_task(void *arg)
     s_download_start_us = esp_timer_get_time();
     set_status("正在下载 %s", info.tag);
 
-    /* 下载源回退：github.com 直连在部分地区不可达（TLS 连接超时），退回
-     * jsDelivr CDN 的仓库文件。URL 用 tag 对应的 commit SHA（不可变，
-     * 不受 jsDelivr tag 路径 12h 缓存影响）；SHA 解析失败则退回 tag 路径。 */
-    char commit_sha[48] = "";
-    if (!fetch_tag_commit_sha(info.tag, commit_sha, sizeof(commit_sha))) {
-        ESP_LOGW(TAG, "cannot resolve commit sha, cdn url falls back to tag path");
-    }
-    char jsdelivr_url[512];
-    snprintf(jsdelivr_url, sizeof(jsdelivr_url),
-             "https://cdn.jsdelivr.net/gh/%s/%s@%s/firmware/Winsp32_Screen_Controler_%s_ota.bin",
-             OTA_GITHUB_OWNER, OTA_GITHUB_REPO,
-             commit_sha[0] ? commit_sha : info.tag, info.tag);
+    /* 下载源：仅 GitHub Release 资产直连（firmware/ 目录不再使用，CDN 回退已移除）。
+     * info.url 是 Release 中固定资产 Winsp32_Screen_Controler.bin 的 browser_download_url。 */
+    set_status("正在下载 %s", info.tag);
+    ESP_LOGI(TAG, "downloading %s", info.url);
 
-    const char *urls[2] = { info.url, jsdelivr_url };
-    const char *src_names[2] = { "直连", "CDN" };
-    esp_err_t err = ESP_FAIL;
-    for (int i = 0; i < 2 && err != ESP_OK; i++) {
-        set_status("正在下载 %s[%s]", info.tag, src_names[i]);
-        ESP_LOGI(TAG, "downloading (%s) %s", src_names[i], urls[i]);
-
-        esp_http_client_config_t http_config = {
-            .url = urls[i],
-            .event_handler = ota_http_event_handler,
-            .crt_bundle_attach = esp_crt_bundle_attach,
-            .user_agent = OTA_UA,
-            /* 60s：TLS 握手 + 慢速 CDN 在弱网下需要更长容忍 */
-            .timeout_ms = 60000,
-        };
-        esp_https_ota_config_t ota_config = {
-            .http_config = &http_config,
-        };
-        err = esp_https_ota(&ota_config);
-        if (err != ESP_OK) {
-            ESP_LOGW(TAG, "download via %s failed: %s%s",
-                     src_names[i], esp_err_to_name(err),
-                     (i == 0) ? ", trying cdn fallback" : "");
-        }
+    esp_http_client_config_t http_config = {
+        .url = info.url,
+        .event_handler = ota_http_event_handler,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .user_agent = OTA_UA,
+        /* 60s：TLS 握手 + 弱网下需要更长容忍 */
+        .timeout_ms = 60000,
+    };
+    esp_https_ota_config_t ota_config = {
+        .http_config = &http_config,
+    };
+    esp_err_t err = esp_https_ota(&ota_config);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "download failed: %s", esp_err_to_name(err));
     }
 
     if (err == ESP_OK) {

@@ -40,7 +40,7 @@ Winsp32_Screen_Controler/
     ├── drivers/                imu_qmi8658 / lcd_st7789 / touch_cst816 / power_axp2101 / screen_timeout
     ├── ui/                     ui.c（PAGE_ORDER）、ui_font.c、ui_page_*.c、ui_settings_*.c、pc_stats.c
     ├── usb/                    TinyUSB 复合设备、CDC 日志与命令、HID 报告/变体、固件直传
-    └── net/                    Wi-Fi（含 SCAN）、OTA（GitHub + CDN 回退）
+    └── net/                    Wi-Fi（含 SCAN）、OTA（GitHub Release 资产直连）
 ```
 
 ### 引脚与地址（官方 `pin_config.h` + BSP，已逐项复核）
@@ -149,9 +149,9 @@ pnputil /restart-device "USB\VID_303A&PID_1014\183-V4"
 
 1. 用户在屏幕「固件更新」页点「更新」，或 CDC 发 `OTA` / `u`；
 2. GET `https://api.github.com/repos/fjkdashg/Winsp32_Screen_Controler/releases/latest`，比较 `tag_name`；
-3. 找资产 `Winsp32_Screen_Controler.bin`，`esp_https_ota()` 下载写入备用 app 分区并显示进度；
-4. 失败回退 jsDelivr CDN（`https://cdn.jsdelivr.net/gh/fjkdashg/Winsp32_Screen_Controler@<sha>/firmware/Winsp32_Screen_Controler_<ver>_ota.bin`）；
-5. 下载完成后用户点「重启」才切换。**失败不覆盖当前分区**；TLS 用 mbedTLS bundle 正常校验。
+3. 找资产 `Winsp32_Screen_Controler.bin`（取其 `browser_download_url`），`esp_https_ota()` 直连下载写入备用 app 分区并显示进度；
+4. 下载完成后用户点「重启」才切换。**失败不覆盖当前分区**；TLS 用 mbedTLS bundle 正常校验。
+5. 从 v20.0.0 起，firmware/ 目录不再纳入仓库、jsDelivr CDN 回退已移除，OTA 仅走 GitHub Release 资产直连。
 
 > **AI 助手禁止主动触发 OTA**，只允许 `VER` / `STATUS` 只读查询。
 
@@ -194,7 +194,7 @@ pnputil /restart-device "USB\VID_303A&PID_1014\183-V4"
 | 次版本 m | 新增功能，b 归 0 | `python tools/bump_version.py minor` | `python host/SensorAutoRotateCSharp/tools/bump_version.py minor` |
 | 主版本 M | 重大变更，m/b 归 0 | `python tools/bump_version.py major --major-confirm`（须人工确认） | `python host/SensorAutoRotateCSharp/tools/bump_version.py major --major-confirm`（须人工确认） |
 
-发布：编译 → 上传 `build/Winsp32_Screen_Controler.bin` 为 Release 资产 `Winsp32_Screen_Controler.bin` → 归档带版本 OTA 包、全量烧录包与 `SensorAutoRotateNet_vX.Y.Z.zip` 到仓库根 `firmware/`（jsDelivr 回退依赖此路径）→ 打 tag `vX.Y.Z`。`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。
+发布：编译 → 上传 `build/Winsp32_Screen_Controler.bin` 为 Release 资产 `Winsp32_Screen_Controler.bin` → 生成带版本 OTA 包、全量烧录包与 `SensorAutoRotateNet_vX.Y.Z.zip`，**全部只作为 GitHub Release 资产上传**（firmware/ 目录已从仓库移除、不再使用）→ 打 tag `vX.Y.Z`。`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。
 
 > 已发布的历史 Release（如 v17.6.49）资产仍沿用旧名 `hid_sensor_183*`，用户已确认不做追溯修改。
 

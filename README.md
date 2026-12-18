@@ -3,7 +3,7 @@
 ESP32-S3-Touch-LCD-1.83 做成 **USB HID 传感器**，让 Windows 识别设备方向并自动旋转屏幕；
 板载 1.83 寸屏实时显示姿态，支持触摸唤醒与息屏。
 
-当前源码/发布版本 **v17.6.36**（本机上次 USB 烧录为 v17.6.34）。支持 **Wi-Fi + GitHub Releases OTA**（下载失败回退
+当前源码/发布版本 **v17.6.49**（本机上次 USB 烧录为 v17.6.49）。支持 **Wi-Fi + GitHub Releases OTA**（下载失败回退
 jsDelivr CDN），但 **OTA 更新只由用户手动触发**（屏幕「固件更新」页或 CDC `OTA` 命令），
 固件不再开机自动检查/下载。左右滑动进入设置页，可查看网络信息（SSID/IP/掩码/网关/DNS/
 信号强度）、屏幕显示、系统、固件更新，并全屏触摸上下滑动滚动菜单与网络信息页。
@@ -25,8 +25,8 @@ jsDelivr CDN），但 **OTA 更新只由用户手动触发**（屏幕「固件�
 | 路径 | 说明 |
 |---|---|
 | `hid-sensor-1.83/` | 当前主工程（ESP-IDF v6.1.0，TinyUSB HID + CDC，Wi-Fi/OTA），源码按 `app/drivers/ui/usb/net` 分模块 |
-| `firmware/` | 固件发布包归档（仓库内最新为 v17.6.36） |
-| `host/SensorAutoRotate/` | Windows 端自动旋转代理源码；exe 走 Release 资产分发，不入库 |
+| `firmware/` | 固件发布包归档（仓库内最新为 v17.6.49） |
+| `host/SensorAutoRotateCSharp/` | Windows 端自动旋转代理源码（C#/.NET 8 WinForms，当前版本）；exe 走 Release 资产分发，不入库 |
 | `tools/` | `gen_font_cn.py`（点阵字库生成）、`ui_preview_audit.py`（全界面预览审计）与 CDC 调试工具 |
 | `ui_previews/` | 全部界面预览 PNG、拼图与 `check_report.txt` |
 | `01-项目经验总结.md` | Windows Sensor HID 合规要点、排障经验与 v17.6.x UI 迭代记录 |
@@ -52,7 +52,7 @@ idf.py -C "hid-sensor-1.83" -p COM3 -b 460800 flash
 
 ### 2. 配置 Wi-Fi（仅首次）
 
-公开 Release 固件**不包含 Wi-Fi 密码**。请运行 `SensorAutoRotate.exe`，右键托盘图标选择
+公开 Release 固件**不包含 Wi-Fi 密码**。请运行 `SensorAutoRotateNet.exe`，右键托盘图标选择
 **WiFi同步**，在弹出的窗口中选择 SSID 并手动输入密码，程序会通过 CDC 口把配置写入设备 NVS。
 成功后设备开机自动连接该 Wi-Fi。
 
@@ -71,13 +71,20 @@ CDC 口输入 `HELP` 或 `?` 查看全部命令，`STATUS` 查看 Wi-Fi/OTA 状�
 
 ## Windows 端程序
 
-`SensorAutoRotate.exe` 是已验收的自动旋转代理（通过 Release 资产分发，不入库），
-使用双姿态标定罗盘模型，通过 `ChangeDisplaySettingsExW` 旋转屏幕。
-源码在 `host/SensorAutoRotate/sensor_auto_rotate.py`。
-托盘菜单新增 **WiFi同步**：点击后扫描可用 Wi-Fi，选择 SSID 并手动输入密码，经 CDC 口写入固件 NVS，不读取也不保存当前 Windows 网络密码。
-程序文件图标和托盘图标均使用项目根目录 `旋转屏幕.svg` 转换生成的 `host/SensorAutoRotate/旋转屏幕.ico`。
+`SensorAutoRotateNet.exe` 是当前已验收的自动旋转代理（通过 Release 资产分发，不入库）。
+源码在 `host/SensorAutoRotateCSharp/`（C#/.NET 8 WinForms + CsWinRT）。
 
-Release 中提供该 exe 与固件资产（`hid_sensor_183.bin` / 带版本 OTA bin / 全量烧录 zip）。
+**架构要点**：
+- 屏幕方向由**固件唯一判定**：固件通过 CDC 发 `ROT 0/1/2/3`，Win 端收到后直接执行
+  `ChangeDisplaySettingsExW`，不再自行判定（避免两套判定打架）。
+- 每秒经 CDC 上报 PC 硬件占用（CPU/内存/GPU/显存/网速/磁盘），固件页面 2 显示。
+- **WiFi同步**：让设备执行 `SCAN` 命令扫描附近 2.4G 网络并回传，选择 SSID 输入密码后
+  经 CDC 写入固件 NVS，不读取也不保存 Windows 网络密码（不依赖 Windows 位置权限）。
+- **本地固件更新**：选本地 .bin 经 CDC 直传备用 OTA 分区，校验失败不变砖。
+- 旧 Python 版已归档到 `【废弃】/host/SensorAutoRotate_python/`（仅历史对照，勿参考）。
+
+Release 中提供该 exe（含伴随 dll 打包 zip）与固件资产
+（`hid_sensor_183.bin` / 带版本 OTA bin / 全量烧录 zip）。
 
 ---
 

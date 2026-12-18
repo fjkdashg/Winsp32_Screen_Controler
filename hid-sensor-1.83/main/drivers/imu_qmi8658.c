@@ -205,3 +205,8 @@ bool imu_read(imu_sample_t *out)
     out->stable = (cand_cnt == 0);
     return true;
 }
+
+int imu_current_quad(void)
+{
+    return s_quad & 3;
+}

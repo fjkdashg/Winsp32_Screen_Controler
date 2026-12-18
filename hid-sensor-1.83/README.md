@@ -7,7 +7,7 @@
 同时：
 - 板载 1.83" 屏有「时钟页 / 传感器页 / 设置页」三类界面，支持触摸滑动与点按；
 - 息屏超时由「屏幕显示」设置页配置（30/60/120/300/600 秒或常亮），触摸唤醒；
-- 当前源码/发布版本 **v17.6.36**（本机上次 USB 烧录为 v17.6.34），OTA 仅由用户手动触发。
+- 当前源码/发布版本 **v17.6.49**（本机上次 USB 烧录为 v17.6.49），OTA 仅由用户手动触发。
 
 界面使用自定义点阵字库：ASCII 10×20、中文 20×20、返回符号 `⫷` 30×20；
 `tools/gen_font_cn.py` 生成字库，`tools/ui_preview_audit.py` 输出全部界面预览与审计报告。
@@ -163,7 +163,8 @@ WIFI <ssid> <password>
 ```
 
 凭据保存到 NVS 命名空间 `sensorota`，开机自动连接。Windows 端请通过
-`SensorAutoRotate.exe` 托盘菜单的 **WiFi同步** 完成：扫描/选择 SSID、手动输入密码后下发。
+`SensorAutoRotateNet.exe`（C# 版）托盘菜单的 **WiFi同步** 完成：由固件执行 `SCAN` 命令扫描附近
+2.4G 网络回传，选择 SSID、手动输入密码后经 CDC 下发（不依赖 Windows 位置权限）。
 不再提供独立命令行配网脚本。
 
 ### 手动更新流程（v17.5.2 起）
@@ -208,7 +209,7 @@ TLS 使用 mbedTLS certificate bundle 校验 GitHub 证书，未禁用证书验�
    `python tools/bump_version.py minor`，主版本递增须人工确认并带 `--major-confirm`；
 2. `idf.py build`（成功后构建序号自动 +1）；
 3. 把 `build/hid_sensor_183.bin` 作为 Release 资产上传，资产名固定为 `hid_sensor_183.bin`；
-4. Release 标签用 `vX.Y.Z`，例如 `v17.6.36`；
+4. Release 标签用 `vX.Y.Z`，例如 `v17.6.49`；
 5. 带版本号的 OTA bin / 全量烧录包放**仓库根 `firmware/`**（jsDelivr 回退依赖该路径）；
 6. 提交与推送必须包含 `.codebuddy/` 项目记忆目录及全部文件；
 7. 发布后不要触发 OTA，升级必须由用户本人操作。

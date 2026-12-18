@@ -32,4 +32,10 @@ typedef struct {
 
 void wifi_manager_get_netinfo(wifi_netinfo_t *out);
 
+/* 扫描附近 AP（ESP32 只支持 2.4G，天然过滤 5G）。
+ * 每个 AP 回调一次 (ssid, rssi, channel)，全部结束后以 ssid=NULL 回调一次。
+ * 注意：scan 为阻塞操作（约 1~3 秒），调用方应放在独立任务中执行。 */
+typedef void (*wifi_ap_cb_t)(const char *ssid, int rssi, int channel, void *ctx);
+esp_err_t wifi_manager_scan(wifi_ap_cb_t cb, void *ctx);
+
 #endif /* WIFI_MANAGER_H */

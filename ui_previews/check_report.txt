@@ -11,3 +11,5 @@ update_available | 通过 | 固件更新状态 UPDATE_AVAILABLE | 绘制文本�
 update_downloaded | 通过 | 固件更新状态 DOWNLOADED | 绘制文本块=8 | 滚动隐藏=0
 update_failed | 通过 | 固件更新状态 FAILED | 绘制文本块=9 | 滚动隐藏=0
 system | 通过 | 系统页 | 绘制文本块=6 | 滚动隐藏=0
+pc_status_live | 通过 | PC 状态页 LIVE 最坏值 | 绘制文本块=14 | 滚动隐藏=0
+pc_status_wait | 通过 | PC 状态页 WAIT 无数据 | 绘制文本块=14 | 滚动隐藏=0

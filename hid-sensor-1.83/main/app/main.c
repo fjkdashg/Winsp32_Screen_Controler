@@ -5,8 +5,9 @@
  *   1) 读 QMI8658（加速度 + 角速度）-> 解算象限 -> 通过 USB HID 传感器集合
  *      同时向 Windows 报 5 路数据（加速度计/陀螺仪/倾角计/设备方向/简易方向）
  *   2) 屏幕显示当前读数（10Hz 重绘）
- *   3) 息屏状态机：上电亮屏 30 秒无触摸息屏；触摸唤醒后改为 10 分钟；
- *      亮屏状态下双击屏幕立即息屏
+ *   3) 息屏状态机：上电亮屏后按【屏幕显示】设置的超时无触摸息屏
+ *      （30/60/120/300/600 秒或长亮），触摸唤醒后沿用同一设置；
+ *      亮屏双击（页 0）立即息屏；2 号视图（PC 状态）停留期间常亮
  *
  * 【v14】上报节奏由 hid_sensor_pump() 内部按 Feature 的 Report Interval 管理：
  * 每个 interval 生成 5 份 Input report，主循环每 10ms 转发一份（端点不阻塞）。
@@ -21,7 +22,9 @@
 #include "wifi_manager.h"
 #include "ota_update.h"
 #include "screen_timeout.h"
+#include "cdc_log.h"
 #include <stdint.h>
+#include <stdio.h>
 
 #include "driver/i2c_master.h"
 #include "esp_timer.h"
@@ -93,7 +96,8 @@ void app_main(void)
     bool force_redraw = true;
 
     /* 息屏超时由【屏幕显示】设置页控制（NVS 持久化，30s/60s/120s/300s/600s/长亮）；
-     * 触摸唤醒后沿用同一设置；亮屏双击（页 0）立即息屏不受影响 */
+     * 触摸唤醒后沿用同一设置；亮屏双击（页 0）立即息屏不受影响；
+     * 2 号视图（PC 状态）停留期间暂停计时，切走后重新计时 */
     screen_timeout_init();
     int64_t last_tap_us   = 0;   /* 上一次 tap（抬起沿）时间 */
     bool    prev_pressed  = false;
@@ -155,9 +159,9 @@ void app_main(void)
             bool is_swipe = (duration_ms < 1200) && (adx >= 50) && (adx > ady * 2);
 
             if (is_swipe) {
-                ESP_LOGI(TAG, "swipe %s (%d,%d) -> page %d",
-                         dx < 0 ? "left" : "right", dx, dy, dx < 0 ? -1 : 0);
                 ui_on_swipe(dx < 0);
+                ESP_LOGI(TAG, "swipe %s (%d,%d) -> page %d",
+                         dx < 0 ? "left" : "right", dx, dy, ui_page());
                 last_tap_us = 0;
                 force_redraw = true;
             } else if (ui_page() == 0) {
@@ -185,8 +189,12 @@ void app_main(void)
         }
         prev_pressed = pressed;
 
-        /* ---- 2. 息屏判定（超时来自【屏幕显示】设置；长亮时不触发） ---- */
-        if (screen_on && (now - last_touch_us) > screen_timeout_get_us()) {
+        /* ---- 2. 息屏判定（超时来自【屏幕显示】设置；长亮时不触发） ----
+         * 2 号视图（PC 硬件占用）需要持续观察：停留期间不断刷新 last_touch_us，
+         * 相当于暂停息屏计时；滑动切到其它页后，超时从离开时刻重新开始。 */
+        if (ui_page() == 2) {
+            last_touch_us = now;
+        } else if (screen_on && (now - last_touch_us) > screen_timeout_get_us()) {
             screen_on = false;
             lcd_backlight(0);
             ESP_LOGI(TAG, "blank: timeout %d s no touch", screen_timeout_get_s());
@@ -199,6 +207,10 @@ void app_main(void)
             if (imu_read(&tmp)) {
                 if (tmp.quad != s.quad) {
                     ESP_LOGI(TAG, "quad %d -> %d (angle %.1f)", s.quad, tmp.quad, (double)tmp.roll);
+                    /* 方向稳定变化 -> 主动向 PC 报告，固件是唯一判定者 */
+                    char rotline[16];
+                    int rotlen = snprintf(rotline, sizeof(rotline), "ROT %d\n", tmp.quad & 3);
+                    if (rotlen > 0) cdc_log_write_raw(rotline, (size_t)rotlen);
                 }
                 s = tmp;
             }

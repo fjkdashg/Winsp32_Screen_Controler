@@ -18,6 +18,10 @@ typedef struct {
 bool imu_init(void);
 bool imu_read(imu_sample_t *out);
 
+/* 当前稳定判定的旋转象限 0/1/2/3（= 0/90/180/270°）。
+ * 供 CDC 上报给 PC —— 固件是屏幕方向的唯一权威，Win 端只执行。 */
+int imu_current_quad(void);
+
 #ifdef __cplusplus
 }
 #endif

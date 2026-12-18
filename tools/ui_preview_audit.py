@@ -250,11 +250,34 @@ def system():
     p.button(20,60,200,44,"重启设备","C_WARN"); p.button(20,124,200,44,"写入模式","C_DL")
     p.save()
 
+def pc_status(live=True):
+    """页面 2：PC 硬件占用。live=True 用最坏值满格；False 为 WAIT/无数据。"""
+    p=Page("pc_status_" + ("live" if live else "wait"),
+           "PC 状态页 " + ("LIVE 最坏值" if live else "WAIT 无数据"))
+    p.text(12,6,"PC 状态","C_DIM",1,"title")
+    p.text(180,6,"LIVE" if live else "WAIT","C_OK" if live else "C_WARN",1,"status")
+    p.rect(0,28,240,1,"C_GRID")
+    rows=[("CPU",100),("内存",100),("GPU",100),("显存",100)]
+    for i,(lab,pct) in enumerate(rows):
+        y=40+i*34
+        p.text(12,y,lab,"C_DIM",1,"label")
+        p.rect(96,y+3,78,16,"C_GRID")
+        p.rect(96,y+3,78*pct//100,16,"C_WARN" if pct>=80 else "C_ACCENT")
+        p.text(180,y,("%d%%"%pct) if live else "--",
+               "C_WHITE" if live else "C_DIM",1,"value")
+    p.text(12,176,"网速","C_DIM",1,"label")
+    p.text(60,176,"R9999 W9999" if live else "--","C_WHITE" if live else "C_DIM",1,"net")
+    p.text(12,210,"磁盘","C_DIM",1,"label")
+    p.text(60,210,"C R9999 W9999" if live else "--","C_WHITE" if live else "C_DIM",1,"disk")
+    p.save()
+
 clock(True); clock(False); sensor(); menu(0); menu(64); network(0); network(140)
 display(); update("DOWNLOADING"); update("UPDATE_AVAILABLE"); update("DOWNLOADED"); update("FAILED"); system()
+pc_status(True); pc_status(False)
 
 # 拼图
-sheet = Image.new("RGB",(LW*3,LH*5),(255,255,255))
+ROWS = (len(ALL) + 2) // 3
+sheet = Image.new("RGB",(LW*3,LH*ROWS),(255,255,255))
 for i,p in enumerate(ALL):
     small = p.img.resize((LW,LH))
     sheet.paste(small,((i%3)*LW,(i//3)*LH))

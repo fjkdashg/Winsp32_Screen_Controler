@@ -10,6 +10,8 @@ idf_component_register(
         "ui/ui_font.c"
         "ui/ui_page_clock.c"
         "ui/ui_page_sensor.c"
+        "ui/ui_page_2.c"
+        "ui/pc_stats.c"
         "ui/ui_settings.c"
         "ui/ui_settings_menu.c"
         "ui/ui_settings_network.c"

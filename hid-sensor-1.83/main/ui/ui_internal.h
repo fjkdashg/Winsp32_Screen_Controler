@@ -38,6 +38,7 @@ extern int            ui_s_network_scroll;
 
 void ui_draw_page_clock(void);
 void ui_draw_page_sensor(const imu_sample_t *s, bool hid_mounted, int secs_to_blank);
+void ui_draw_page_2(void);
 
 void ui_draw_settings(void);
 void ui_draw_back_button(void);

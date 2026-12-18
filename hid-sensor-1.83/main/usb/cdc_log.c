@@ -17,10 +17,14 @@
 #include "wifi_manager.h"
 #include "ota_update.h"
 #include "ota_cdc.h"
+#include "pc_stats.h"
+#include "imu_qmi8658.h"
 #include "tinyusb.h"
 #include "tinyusb_cdc_acm.h"
 #include "esp_log.h"
 #include "esp_app_desc.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -133,13 +137,47 @@ static void line_state_cb(int itf, cdcacm_event_t *event)
  *   STATUS                   打印 Wi-Fi / OTA 状态
  *   VER                      打印固件版本
  *   HELP                     打印帮助
+ *
+ * 另外每秒接收一行 PC 硬件占用帧（静默处理，不打印）：
+ *   SYS cpu,mem,gpu,vram,rx,tx,disk,dr,dw
+ *   cpu/mem/gpu/vram 为百分数；rx/tx/dr/dw 为整数 MB/s；见 pc_stats.h。
  */
 static char s_line[128];
 static size_t s_line_len = 0;
 
+/* ---------------- WiFi 扫描（SCAN 命令） ----------------
+ * 扫描阻塞 1~3s，必须在独立任务执行，避免卡住 CDC 行接收任务。
+ * 回传行协议（纯文本，便于主机按行解析）：
+ *   AP <rssi> <channel> <ssid>\n   （信号强→弱排序）
+ *   APEND\n                        （结束标记，ssid=NULL 时发出）
+ */
+static void scan_ap_emit(const char *ssid, int rssi, int channel, void *ctx)
+{
+    (void)ctx;
+    char line[96];
+    int n;
+    if (ssid == NULL) {
+        n = snprintf(line, sizeof(line), "APEND\n");
+    } else {
+        n = snprintf(line, sizeof(line), "AP %d %d %s\n", rssi, channel, ssid);
+    }
+    if (n > 0) {
+        cdc_log_write_raw(line, (size_t)n);
+    }
+}
+
+static void wifi_scan_task(void *arg)
+{
+    (void)arg;
+    cdc_log_write_raw("SCANBEGIN\n", 10);
+    wifi_manager_scan(scan_ap_emit, NULL);
+    vTaskDelete(NULL);
+}
+
 static void print_help(void)
 {
     ESP_LOGI(TAG, "  WIFI <ssid> <password>  save Wi-Fi credentials to NVS");
+    ESP_LOGI(TAG, "  SCAN                    scan nearby 2.4G APs (AP/APEND lines)");
     ESP_LOGI(TAG, "  OTA                     check GitHub Releases manually");
     ESP_LOGI(TAG, "  FLASH <size>            start CDC firmware transfer");
     ESP_LOGI(TAG, "  FLASHABORT              abort CDC firmware transfer");
@@ -150,6 +188,21 @@ static void print_help(void)
 
 static void process_line(const char *line)
 {
+    /* PC 每秒上报的硬件占用帧：静默接收，不刷屏日志。
+     * 同时应答当前方向：固件是屏幕旋转的唯一判定者，PC 只执行。
+     * 应答式保证即使主动上报错过（PC 刚开串口），每秒也能校准一次。 */
+    if (pc_stats_parse_line(line)) {
+        char rotline[16];
+        int rotlen = snprintf(rotline, sizeof(rotline), "ROT %d\n", imu_current_quad() & 3);
+        if (rotlen > 0) cdc_log_write_raw(rotline, (size_t)rotlen);
+        return;
+    }
+
+    if (strcmp(line, "SCAN") == 0) {
+        xTaskCreate(wifi_scan_task, "wifi_scan", 4096, NULL, 3, NULL);
+        return;
+    }
+
     if (strncmp(line, "WIFI ", 5) == 0) {
         const char *ssid_start = line + 5;
         const char *sep = strchr(ssid_start, ' ');

@@ -336,3 +336,73 @@ void wifi_manager_get_netinfo(wifi_netinfo_t *out)
         }
     }
 }
+
+/* ---------------- 扫描附近 2.4G AP ---------------- */
+#define WIFI_SCAN_MAX_AP 20
+
+static int ap_rssi_cmp(const void *a, const void *b)
+{
+    const wifi_ap_record_t *pa = (const wifi_ap_record_t *)a;
+    const wifi_ap_record_t *pb = (const wifi_ap_record_t *)b;
+    return (int)pb->rssi - (int)pa->rssi;   /* 信号强的排前面 */
+}
+
+esp_err_t wifi_manager_scan(wifi_ap_cb_t cb, void *ctx)
+{
+    if (!cb || !s_started) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    wifi_scan_config_t scan_cfg;
+    memset(&scan_cfg, 0, sizeof(scan_cfg));
+    scan_cfg.ssid = NULL;
+    scan_cfg.bssid = NULL;
+    scan_cfg.channel = 0;          /* 扫全部信道（ESP32 仅 2.4G） */
+    scan_cfg.show_hidden = false;
+    scan_cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+
+    esp_err_t err = esp_wifi_scan_start(&scan_cfg, true);  /* 阻塞直到完成 */
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "scan start failed: %s", esp_err_to_name(err));
+        cb(NULL, 0, 0, ctx);       /* 仍回传结束标记，便于主机收尾 */
+        return err;
+    }
+
+    uint16_t count = 0;
+    if (esp_wifi_scan_get_ap_num(&count) != ESP_OK) {
+        count = 0;
+    }
+    if (count > WIFI_SCAN_MAX_AP) {
+        count = WIFI_SCAN_MAX_AP;
+    }
+
+    wifi_ap_record_t *records = NULL;
+    if (count > 0) {
+        records = (wifi_ap_record_t *)calloc(count, sizeof(wifi_ap_record_t));
+        if (records) {
+            uint16_t got = count;
+            if (esp_wifi_scan_get_ap_records(&got, records) != ESP_OK) {
+                got = 0;
+            }
+            if (got > 1) {
+                qsort(records, got, sizeof(wifi_ap_record_t), ap_rssi_cmp);
+            }
+            for (uint16_t i = 0; i < got; i++) {
+                char ssid[33];
+                memset(ssid, 0, sizeof(ssid));
+                size_t slen = 0;
+                while (slen < 32 && records[i].ssid[slen] != '\0') slen++;
+                memcpy(ssid, records[i].ssid, slen);
+                if (ssid[0] == '\0') continue;   /* 隐藏 SSID 跳过 */
+                cb(ssid, (int)records[i].rssi, (int)records[i].primary, ctx);
+            }
+        } else {
+            ESP_LOGW(TAG, "scan: out of memory for %u APs", (unsigned)count);
+        }
+    }
+    free(records);
+
+    cb(NULL, 0, 0, ctx);           /* 结束标记 */
+    ESP_LOGI(TAG, "scan done: %u APs", (unsigned)count);
+    return ESP_OK;
+}

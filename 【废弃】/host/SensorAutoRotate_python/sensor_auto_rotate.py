@@ -26,10 +26,12 @@ SensorAutoRotate — 传感器转屏代理（开机自启动，打包为单文�
   --set 0|90|180|270 立即旋转主显示器（测试）
   --remove-autorun   移除开机自启动注册表项
 
-托盘：运行时在系统托盘显示图标；右键菜单含「显示状态 / WiFi同步 / 更新固件 / 打开日志 / 退出」。
+托盘：运行时在系统托盘显示图标；右键菜单含「显示状态 / WiFi同步 / 本地固件更新 / 打开日志 / 退出」。
 「WiFi同步」扫描可用 Wi-Fi，用户选择 SSID 并手动输入密码，经 CDC 口写入 ESP32 的 NVS 配置。
-「更新固件」查询 GitHub Releases 最新版本，下载后经 CDC 口写入设备 OTA 分区并触发重启生效
-（设备端协议见固件 main/ota_cdc.c；Wi-Fi OTA 通道保留不变）。
+「本地固件更新」选本地 bin，经 CDC 口写入设备备用 OTA 分区，校验后触发重启生效
+（设备端协议见固件 main/ota_cdc.c；不访问网络、无需按 BOOT 进 ROM 模式）。
+常驻时另起后台线程每秒采集本机 CPU/内存/GPU/显存/网速/活动磁盘占用，
+以 SYS 帧写入 CDC 口供固件页面 2 实时显示；WiFi同步和本地固件更新时会临时让出串口。
 单实例：检测到已有进程时弹窗询问，确认后结束旧进程并由本实例接管。
 
 配置：%LOCALAPPDATA%\SensorAutoRotate\config.json
@@ -37,6 +39,7 @@ SensorAutoRotate — 传感器转屏代理（开机自启动，打包为单文�
 """
 
 import argparse
+import atexit
 import csv
 import ctypes
 import ctypes.wintypes as wt
@@ -46,8 +49,10 @@ import math
 import os
 import queue
 import re
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -65,6 +70,11 @@ G_MIN, G_MAX = 0.6, 1.5  # 合模态范围，超出视为晃动
 
 CONF_DIR = os.path.join(os.environ.get("LOCALAPPDATA", "."), "SensorAutoRotate")
 CONF_FILE = os.path.join(CONF_DIR, "config.json")
+
+# 常驻时每秒向固件页面 2 上报本机硬件占用；WiFi同步/本地固件更新时临时让出 CDC 口
+_SYSINFO = None
+_LOCAL_FLASH_BUSY = False   # 防止连点「本地固件更新」起多个 worker 线程（Tk 跨线程会崩）
+
 
 # ---------------------------------------------------------------------------
 # 日志：按"日"分文件（log-YYYYMMDD.txt），自动清理 2 天前的日志
@@ -107,6 +117,49 @@ def log(msg):
             f.write("[%s] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
     except OSError:
         pass
+
+# ---------------------------------------------------------------------------
+# 退出原因日志 + 心跳
+# 外部强杀（任务管理器等）无法在进程内捕获，只能靠 heartbeat.txt 最后时间判断。
+# ---------------------------------------------------------------------------
+_PROC_START = time.time()
+_EXIT_REASON = "未指定（未调用 set_exit_reason）"
+HEARTBEAT_FILE = os.path.join(CONF_DIR, "heartbeat.txt")
+
+def set_exit_reason(reason):
+    global _EXIT_REASON
+    _EXIT_REASON = reason
+
+def log_exit_reason():
+    try:
+        log("进程退出: pid=%d ppid=%d uptime=%.0fs reason=%s" % (
+            os.getpid(), os.getppid(), time.time() - _PROC_START, _EXIT_REASON))
+    except Exception:
+        pass
+
+atexit.register(log_exit_reason)
+
+def _signal_exit(signum, frame):
+    set_exit_reason("收到信号 %d" % signum)
+    raise SystemExit(0)
+
+for _sig_name in ("SIGTERM", "SIGINT", "SIGBREAK"):
+    _sig = getattr(signal, _sig_name, None)
+    if _sig is not None:
+        try:
+            signal.signal(_sig, _signal_exit)
+        except (ValueError, OSError):
+            pass
+
+def _heartbeat_loop(stop):
+    """每 5 秒写一次心跳；进程被外部结束时最后时间即死亡时间。"""
+    while not stop.is_set():
+        try:
+            with open(HEARTBEAT_FILE, "w", encoding="utf-8") as f:
+                f.write("%.3f pid=%d\n" % (time.time(), os.getpid()))
+        except OSError:
+            pass
+        stop.wait(5.0)
 
 def _place_on_screen(win, where="center"):
     """窗口定位：center = 屏幕居中，br = 右下角（大致避开任务栏）。
@@ -284,6 +337,16 @@ def find_firmware_cdc_port():
     return None
 
 def send_wifi_to_firmware(ssid, password):
+    """下发 WiFi 配置；先让 PC 状态上报释放 CDC 口。"""
+    if _SYSINFO is not None:
+        _SYSINFO.pause()
+    try:
+        return _send_wifi_to_firmware_impl(ssid, password)
+    finally:
+        if _SYSINFO is not None:
+            _SYSINFO.resume()
+
+def _send_wifi_to_firmware_impl(ssid, password):
     """把用户选择的 SSID/密码下发到设备。返回 (ok, 用户可见消息)，不回显密码。"""
     ssid = (ssid or "").strip()
     password = password or ""
@@ -448,11 +511,9 @@ def show_wifi_sync_dialog():
     root.mainloop()
 
 # ---------------------------------------------------------------------------
-# 更新固件：GitHub Releases 查询 -> 下载 -> CDC 传输写入设备 OTA 分区
-# -> 重启生效。与固件侧 ota_cdc.c 协议一一对应，Wi-Fi OTA 功能保留。
+# 固件 CDC 直传：选本地 bin -> CDC 传输写入设备备用 OTA 分区 -> 重启生效。
+# 与固件侧 ota_cdc.c 协议一一对应；不访问网络，无需按 BOOT 进 ROM 模式。
 # ---------------------------------------------------------------------------
-GITHUB_RELEASE_API = "https://api.github.com/repos/fjkdashg/display-controler/releases/latest"
-OTA_ASSET_NAME = "hid_sensor_183.bin"   # 与固件 OTA_ASSET_NAME 一致
 FLASH_BLOCK = 2048                      # 每帧 payload 大小（<= OTA_CDC_FRAME_MAX）
 FLASH_ACK_TIMEOUT = 8.0
 FLASH_RETRIES = 3
@@ -471,40 +532,6 @@ def _crc16_ccitt(data):
         for _ in range(8):
             crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
     return crc
-
-def fetch_latest_release(timeout=20):
-    """查询 GitHub Releases 最新版。返回 (tag, asset_url, asset_size)。
-    网络失败返回 (None, None, None)。"""
-    import urllib.request
-    req = urllib.request.Request(
-        GITHUB_RELEASE_API,
-        headers={"User-Agent": "SensorAutoRotate", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = json.loads(r.read().decode("utf-8"))
-    tag = data.get("tag_name", "")
-    for asset in data.get("assets", []):
-        if asset.get("name") == OTA_ASSET_NAME:
-            return tag, asset.get("browser_download_url"), asset.get("size", 0)
-    return tag, None, None
-
-def download_firmware(url, dest_path, progress_cb, cancel_event):
-    """流式下载固件到 dest_path，progress_cb(bytes, total)。"""
-    import urllib.request
-    req = urllib.request.Request(url, headers={"User-Agent": "SensorAutoRotate"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        total = int(r.headers.get("Content-Length") or 0)
-        got = 0
-        with open(dest_path, "wb") as f:
-            while True:
-                if cancel_event.is_set():
-                    raise RuntimeError("用户取消下载")
-                chunk = r.read(32768)
-                if not chunk:
-                    break
-                f.write(chunk)
-                got += len(chunk)
-                progress_cb(got, total or got)
-    return got
 
 def read_device_version(ser, timeout=3.0):
     """向设备发 VER 并解析当前固件版本，失败返回 None"""
@@ -679,7 +706,7 @@ class _FlashProgressWindow:
     """固件更新进度窗口（在 worker 线程创建并拥有自己的 Tk mainloop；
     worker 通过消息队列更新 UI，避免跨线程操作 Tk）"""
 
-    def __init__(self, title="更新固件"):
+    def __init__(self, title="本地固件更新"):
         import tkinter as tk
         from tkinter import ttk
         self.cancelled = threading.Event()
@@ -696,14 +723,11 @@ class _FlashProgressWindow:
         ttk.Label(self.root, textvariable=self.status_var, width=52,
                   wraplength=380, anchor="w").grid(row=0, column=0, columnspan=2,
                                                    sticky="w", padx=12, pady=(12, 6))
-        ttk.Label(self.root, text="下载：").grid(row=1, column=0, sticky="e", padx=12)
-        self.dl = ttk.Progressbar(self.root, length=320, maximum=100)
-        self.dl.grid(row=1, column=1, padx=(0, 12), pady=4)
-        ttk.Label(self.root, text="传输：").grid(row=2, column=0, sticky="e", padx=12)
+        ttk.Label(self.root, text="传输：").grid(row=1, column=0, sticky="e", padx=12)
         self.tx = ttk.Progressbar(self.root, length=320, maximum=100)
-        self.tx.grid(row=2, column=1, padx=(0, 12), pady=4)
+        self.tx.grid(row=1, column=1, padx=(0, 12), pady=4)
         ttk.Button(self.root, text="取消", command=self.cancelled.set).grid(
-            row=3, column=1, sticky="e", padx=12, pady=(6, 12))
+            row=2, column=1, sticky="e", padx=12, pady=(6, 12))
 
         _place_on_screen(self.root, "center")
         self.root.after(100, self._poll)
@@ -715,9 +739,6 @@ class _FlashProgressWindow:
                 kind, a, b = self._q.get_nowait()
                 if kind == "status":
                     self.status_var.set(a)
-                elif kind == "dl":
-                    self.dl["maximum"] = 100
-                    self.dl["value"] = a
                 elif kind == "tx":
                     self.tx["maximum"] = 100
                     self.tx["value"] = a
@@ -728,10 +749,6 @@ class _FlashProgressWindow:
     def status(self, msg):
         self._q.put(("status", msg, None))
 
-    def dl_progress(self, done, total):
-        pct = min(100.0, done * 100.0 / total) if total else 0.0
-        self._q.put(("dl", pct, None))
-
     def tx_progress(self, done, total):
         pct = min(100.0, done * 100.0 / total) if total else 0.0
         self._q.put(("tx", pct, None))
@@ -739,87 +756,369 @@ class _FlashProgressWindow:
     def close(self):
         self.root.after(0, self.root.destroy)
 
-def firmware_update_flow():
-    """固件更新完整流程（在专用线程运行）。任何一步失败给出重试/取消。"""
-    win = None
+# ---------------------------------------------------------------------------
+# 本地固件直传：不经网络、不经 ROM 模式，选本地 bin 直接写入设备 OTA 分区
+# 复用与固件 OTA 完全相同的 CDC 刷写协议（transfer_firmware）。
+# ---------------------------------------------------------------------------
+# 独立文件选择助手脚本：由系统 pythonw.exe 执行，不经过 PyInstaller。
+# 托盘是 onefile frozen 进程，自 spawn 同一 exe 会在特定上下文静默 exit 5
+# （bootloader 祖先链问题，Python 层拦不到）。改用标准 pythonw 执行本脚本，
+# 完全没有 PyInstaller bootloader，从根上消除 exit 5。
+_FW_PICKER_SCRIPT = r'''# -*- coding: utf-8 -*-
+import sys, os, json, re, tkinter
+from tkinter import filedialog
+out = sys.argv[1]
+res = {"status": "error", "path": None, "version": None, "error": None}
+try:
+    initial = sys.argv[2] if len(sys.argv) > 2 else None
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
     try:
-        win = _FlashProgressWindow()
-
-        # ---- 1. 设备当前版本 ----
-        win.status("查询设备当前版本…")
-        port = find_firmware_cdc_port()
-        if not port:
-            raise RuntimeError("未找到固件 CDC 串口（VID_303A/PID_1014），请确认设备已连接。")
-        ser = _open_cdc_port(port)
-        try:
-            current = read_device_version(ser)
-        finally:
+        root.lift(); root.focus_force()
+    except Exception:
+        pass
+    path = filedialog.askopenfilename(
+        title="选择本地固件 bin",
+        initialdir=initial or None,
+        filetypes=[("固件镜像", "*.bin"), ("所有文件", "*.*")],
+        parent=root)
+    try:
+        root.destroy()
+    except Exception:
+        pass
+    if not path:
+        res["status"] = "cancel"
+    else:
+        ver = None
+        m = re.search(r"(\d+\.\d+\.\d+)", os.path.basename(path))
+        if m:
+            ver = m.group(1)
+        else:
             try:
-                ser.close()
+                with open(path, "rb") as f:
+                    m = re.search(rb"(\d+\.\d+\.\d+)", f.read(1024 * 1024))
+                if m:
+                    ver = m.group(1).decode("ascii")
             except Exception:
                 pass
-        if not current:
-            raise RuntimeError("无法读取设备固件版本（VER 无响应）。")
-        log("更新固件: 设备当前版本 %s" % current)
+        res["status"] = "ok"
+        res["path"] = path
+        res["version"] = ver
+except Exception:
+    import traceback
+    res["status"] = "error"
+    res["error"] = traceback.format_exc()
+try:
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(res, f, ensure_ascii=False)
+except Exception:
+    pass
+'''
 
-        # ---- 2. 查询最新版本 ----
-        win.status("查询 GitHub Releases 最新版本…")
-        tag, url, total = fetch_latest_release()
-        if not tag:
-            raise RuntimeError("查询 GitHub Releases 失败（网络？）。")
-        if not url:
-            raise RuntimeError("Release %s 中没有资产 %s。" % (tag, OTA_ASSET_NAME))
-        remote = _parse_version(tag)
-        local = _parse_version(current)
-        log("更新固件: 最新 %s (%s)，资产 %dB" % (tag, remote, total))
 
-        if remote is None:
-            raise RuntimeError("无法解析版本号：%s" % tag)
-        if local is None or remote <= local:
-            win.close()
-            win = None
-            copyable_dialog("更新固件",
-                            "设备已是最新版本：v%s\n最新发布：%s" % (current, tag))
+def _find_pythonw():
+    """找系统 pythonw.exe（无控制台弹 Tk 框）。"""
+    import shutil
+    # 优先已知解释器目录
+    for cand in (r"E:\Python313\pythonw.exe", r"E:\Python313\python.exe"):
+        if os.path.isfile(cand):
+            return cand
+    found = shutil.which("pythonw.exe") or shutil.which("python.exe")
+    return found
+
+
+def _spawn_picker_pythonw(script_path, out_path):
+    """用系统 pythonw.exe 执行独立助手脚本，返回 Popen 对象（失败返回 None）。"""
+    pyw = _find_pythonw()
+    if not pyw:
+        return None
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        return subprocess.Popen([pyw, script_path, out_path, CONF_DIR],
+                                stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                creationflags=creationflags,
+                                close_fds=True)
+    except Exception:
+        return None
+
+
+def _pick_local_firmware():
+    """弹文件选择框，返回 (path, version_str_or_None)；取消返回 (None, None)。
+
+    用系统 pythonw 跑独立助手脚本（非 PyInstaller），彻底避开 frozen 托盘
+    self-spawn 的 exit 5。结果经 JSON 回传，父进程轮询 JSON 而非退出码。
+    """
+    fd, out_path = tempfile.mkstemp(prefix="sensor_fw_pick_", suffix=".json")
+    os.close(fd)
+    try:
+        os.unlink(out_path)
+    except OSError:
+        pass
+    script_path = os.path.join(CONF_DIR, "firmware_picker.py")
+    try:
+        with open(script_path, "w", encoding="utf-8") as f:
+            f.write(_FW_PICKER_SCRIPT)
+    except OSError as e:
+        raise RuntimeError("无法写入文件选择助手脚本: %s" % e)
+    try:
+        log("文件选择助手启动（pythonw）")
+        proc = _spawn_picker_pythonw(script_path, out_path)
+        if proc is None:
+            raise RuntimeError("无法启动文件选择助手（未找到 pythonw.exe）")
+
+        deadline = time.time() + 300.0       # 总超时 5 分钟
+        exit_grace = time.time() + 2.0       # 启动宽限 2 秒，避免误判
+        gone_since = None
+        while time.time() < deadline:
+            if os.path.exists(out_path):
+                try:
+                    with open(out_path, "r", encoding="utf-8") as f:
+                        txt = f.read().strip()
+                    if txt:
+                        result = json.loads(txt)
+                        status = result.get("status")
+                        log("文件选择助手结果: status=%s" % status)
+                        if status == "cancel":
+                            return None, None
+                        if status == "ok":
+                            return result.get("path"), result.get("version")
+                        raise RuntimeError("文件选择助手异常: %s" %
+                                           (result.get("error") or "未知错误"))
+                except (ValueError, OSError):
+                    pass
+            # 助手进程若已退出且迟迟不写结果 → 判定崩溃，尽快释放 busy
+            if proc.poll() is not None and time.time() > exit_grace:
+                if gone_since is None:
+                    gone_since = time.time()
+                elif time.time() - gone_since > 1.5:
+                    log("文件选择助手已退出但无结果 rc=%s" % proc.returncode)
+                    raise RuntimeError("文件选择助手异常退出（未返回结果，rc=%s）" %
+                                       proc.returncode)
+            else:
+                gone_since = None
+            time.sleep(0.25)
+        raise RuntimeError("文件选择助手超时（5 分钟内未返回结果）")
+    finally:
+        for p in (out_path,):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+
+
+def _run_firmware_picker_helper(out_path):
+    """隐藏命令行入口：弹一次文件框，结果(JSON)写回 out_path。
+
+    status: ok / cancel / error。**无论成功、取消还是异常都会写结果文件**，
+    这样父进程靠轮询结果文件判断，而不再依赖子进程退出码（退出码在
+    PyInstaller self-spawn 的祖先链里会出现无法解释的 5）。
+    """
+    result = {"status": "error", "path": None, "version": None, "error": None}
+
+    def _write():
+        try:
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump(result, f, ensure_ascii=False)
+        except OSError:
+            pass
+
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        try:
+            root.lift()
+            root.focus_force()
+        except Exception:
+            pass
+        log("文件选择助手: 打开 tkinter 文件选择框")
+        path = filedialog.askopenfilename(
+            title="选择本地固件 bin",
+            initialdir=CONF_DIR,
+            filetypes=[("固件镜像", "*.bin"), ("所有文件", "*.*")],
+            parent=root)
+        try:
+            root.destroy()
+        except Exception:
+            pass
+        if not path:
+            log("文件选择助手: 用户取消")
+            result["status"] = "cancel"
+            _write()
+            return 2
+        # 版本：优先文件名，其次从二进制里找 x.y.z
+        ver = _parse_version(os.path.basename(path))
+        if ver is None:
+            try:
+                with open(path, "rb") as f:
+                    data = f.read(1024 * 1024)
+                m = re.search(rb"(\d+\.\d+\.\d+)", data)
+                if m:
+                    ver = _parse_version(m.group(1).decode("ascii"))
+            except Exception:
+                ver = None
+        result["status"] = "ok"
+        result["path"] = path
+        result["version"] = ("%d.%d.%d" % ver if ver else None)
+        log("文件选择助手: 已选择 " + path)
+        _write()
+        return 0
+    except Exception:
+        result["status"] = "error"
+        result["error"] = traceback.format_exc()
+        log("文件选择助手异常: %s" % result["error"])
+        _write()
+        return 1
+
+
+def _pick_local_firmware_native():
+    """在专用 STA 线程里调用 Win32 GetOpenFileNameW。"""
+    import ctypes
+    from ctypes import wintypes
+
+    class OPENFILENAMEW(ctypes.Structure):
+        _fields_ = [
+            ("lStructSize", wintypes.DWORD),
+            ("hwndOwner", wintypes.HWND),
+            ("hInstance", wintypes.HINSTANCE),
+            ("lpstrFilter", wintypes.LPCWSTR),
+            ("lpstrCustomFilter", wintypes.LPWSTR),
+            ("nMaxCustFilter", wintypes.DWORD),
+            ("nFilterIndex", wintypes.DWORD),
+            ("lpstrFile", wintypes.LPWSTR),
+            ("nMaxFile", wintypes.DWORD),
+            ("lpstrFileTitle", wintypes.LPWSTR),
+            ("nMaxFileTitle", wintypes.DWORD),
+            ("lpstrInitialDir", wintypes.LPCWSTR),
+            ("lpstrTitle", wintypes.LPCWSTR),
+            ("Flags", wintypes.DWORD),
+            ("nFileOffset", wintypes.WORD),
+            ("nFileExtension", wintypes.WORD),
+            ("lpstrDefExt", wintypes.LPCWSTR),
+            ("lCustData", wintypes.LPARAM),
+            ("lpfnHook", wintypes.LPVOID),
+            ("lpTemplateName", wintypes.LPCWSTR),
+            ("pvReserved", wintypes.LPVOID),
+            ("dwReserved", wintypes.DWORD),
+            ("FlagsEx", wintypes.DWORD),
+        ]
+
+    OFN_EXPLORER = 0x00080000
+    OFN_FILEMUSTEXIST = 0x00001000
+    OFN_HIDEREADONLY = 0x00000004
+    OFN_PATHMUSTEXIST = 0x00000800
+
+    ole32 = ctypes.windll.ole32
+    # OleInitialize = CoInitializeEx(STA) + OLE 初始化，Shell 文件框更稳。
+    # 本线程是新建专用线程，正常返回 S_OK(0)；S_FALSE(1) 也需配对释放。
+    hr = ole32.OleInitialize(None)
+    com_ready = hr in (0, 1)
+    if not com_ready:
+        raise RuntimeError("OleInitialize 失败 HRESULT=0x%08X" % (hr & 0xFFFFFFFF))
+    try:
+        buf = ctypes.create_unicode_buffer(32768)
+        ofn = OPENFILENAMEW()
+        ofn.lStructSize = ctypes.sizeof(OPENFILENAMEW)
+        ofn.hwndOwner = None
+        ofn.lpstrFilter = "固件镜像 (*.bin)\0*.bin\0所有文件 (*.*)\0*.*\0\0"
+        ofn.nFilterIndex = 1
+        ofn.lpstrFile = ctypes.cast(buf, wintypes.LPWSTR)
+        ofn.nMaxFile = len(buf)
+        ofn.lpstrInitialDir = CONF_DIR
+        ofn.lpstrTitle = "选择本地固件 bin"
+        ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST
+        got = ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(ofn))
+        if not got:
+            err = ctypes.windll.comdlg32.CommDlgExtendedError() & 0xFFFFFFFF
+            if err:
+                raise RuntimeError("GetOpenFileNameW 失败 CommDlgExtendedError=0x%08X" % err)
+            return None, None
+        path = buf.value
+    finally:
+        if com_ready:
+            ole32.OleUninitialize()
+    # 版本：优先文件名，其次从二进制里找 x.y.z
+    ver = _parse_version(os.path.basename(path))
+    if ver is None:
+        try:
+            with open(path, "rb") as f:
+                data = f.read(1024 * 1024)
+            m = re.search(rb"(\d+\.\d+\.\d+)", data)
+            if m:
+                ver = _parse_version(m.group(1).decode("ascii"))
+        except Exception:
+            ver = None
+    return path, ("%d.%d.%d" % ver if ver else None)
+
+def local_flash_flow():
+    """本地固件直传：让 PC 状态上报释放 CDC 口，完成后恢复。"""
+    if _SYSINFO is not None:
+        _SYSINFO.pause()
+    try:
+        _local_flash_flow_impl()
+    finally:
+        if _SYSINFO is not None:
+            _SYSINFO.resume()
+
+def _local_flash_flow_impl():
+    win = None
+    try:
+        path, expected = _pick_local_firmware()
+        if not path:
             return
+        size = os.path.getsize(path)
+        sha = __import__("hashlib").sha256(open(path, "rb").read()).hexdigest().upper()
+        if size == 0 or size > 2 * 1024 * 1024:
+            copyable_dialog("本地固件更新",
+                            "固件大小异常（%d 字节），设备单分区上限 2MB。" % size)
+            return
+        log("本地固件更新: %s (%dB, SHA %s, 版本 %s)" %
+            (path, size, sha[:16] + "…", expected or "未知"))
 
-        win.close()
-        win = None
         ans = copyable_dialog(
-            "更新固件",
-            "发现新版本 %s\n当前固件：v%s\n\n将下载并通过 USB 传输固件（约 %dKB），"
-            "完成后设备自动重启。\n更新期间请不要断开设备或关闭本窗口。" % (
-                tag, current, (total or 0) // 1024),
-            buttons=[("取消", False), ("开始更新", True)])
+            "本地固件更新",
+            "将把本地固件写入设备（不经网络、无需按 BOOT）：\n"
+            "文件：%s\n大小：%d KB\nSHA256：%s…\n\n"
+            "通过 CDC 串口传到设备备用 OTA 分区，校验通过后自动重启生效。\n"
+            "传输期间请勿断开设备或关闭窗口；失败不会变砖。" % (
+                os.path.basename(path), size // 1024, sha[:24]),
+            buttons=[("取消", False), ("开始传输", True)])
         if ans is not True:
             return
 
-        # ---- 重试循环：下载 + 传输 + 重启确认 ----
-        while True:
-            win = _FlashProgressWindow()
-            try:
-                win.status("下载固件 %s…" % tag)
-                dest = os.path.join(CONF_DIR, "hid_sensor_183_%s.bin" % tag)
-                download_firmware(url, dest, win.dl_progress, win.cancelled)
+        port = find_firmware_cdc_port()
+        if not port:
+            raise RuntimeError("未找到固件 CDC 串口（VID_303A/PID_1014），请确认设备已连接。")
 
+        while True:
+            win = _FlashProgressWindow(title="本地固件更新")
+            try:
                 win.status("打开串口 %s…" % port)
                 ser = _open_cdc_port(port)
                 try:
-                    sha = transfer_firmware(ser, dest, win.tx_progress, win.status,
-                                            win.cancelled)
+                    device_sha = transfer_firmware(
+                        ser, path, win.tx_progress, win.status, win.cancelled)
                 finally:
                     try:
                         ser.close()
                     except Exception:
                         pass
-                log("更新固件: 传输完成 SHA %s" % sha)
+                log("本地固件更新: 传输完成 SHA %s" % device_sha)
 
-                ok, msg = wait_device_reboot(tag, win.status, win.cancelled)
+                ok, msg = wait_device_reboot(expected, win.status, win.cancelled)
                 win.close()
                 win = None
-                copyable_dialog("更新固件" if ok else "更新固件", msg)
+                copyable_dialog("本地固件更新" if ok else "本地固件更新",
+                                "%s\n\n本地 SHA256：%s\n设备 SHA256：%s" %
+                                (msg, sha, device_sha))
                 return
             except Exception as e:
-                log("更新固件失败: %s" % traceback.format_exc())
+                log("本地固件更新失败: %s" % traceback.format_exc())
                 if win is not None:
                     try:
                         win.close()
@@ -827,23 +1126,34 @@ def firmware_update_flow():
                         pass
                     win = None
                 ans = copyable_dialog(
-                    "更新固件失败",
+                    "本地固件更新失败",
                     "%s\n\n是否重试？" % e,
                     buttons=[("取消", False), ("重试", True)])
                 if ans is not True:
                     return
     except Exception as e:
-        log("更新固件异常: %s" % traceback.format_exc())
+        log("本地固件更新异常: %s" % traceback.format_exc())
         if win is not None:
             try:
                 win.close()
             except Exception:
                 pass
-        copyable_dialog("更新固件", "更新失败：%r" % e)
+        copyable_dialog("本地固件更新", "更新失败：%r" % e)
 
-def show_firmware_update():
-    """托盘菜单入口：独立线程运行完整更新流程"""
-    threading.Thread(target=firmware_update_flow, daemon=True).start()
+def show_local_flash():
+    """托盘菜单入口：独立线程运行本地固件直传（防连点重入）"""
+    global _LOCAL_FLASH_BUSY
+    if _LOCAL_FLASH_BUSY:
+        log("本地固件更新: 已在进行中，忽略重复点击")
+        return
+    _LOCAL_FLASH_BUSY = True
+    def _run():
+        try:
+            local_flash_flow()
+        finally:
+            global _LOCAL_FLASH_BUSY
+            _LOCAL_FLASH_BUSY = False
+    threading.Thread(target=_run, daemon=True).start()
 
 # ---------------------------------------------------------------------------
 # 加速度计访问（WinRT）
@@ -1251,11 +1561,23 @@ def _tray_image():
 
 def run_tray():
     """托盘图标 + 后台轮询线程；菜单「退出」结束全部"""
-    log("run_tray: 进入, 开始加载托盘模块")
+    log("run_tray: 进入, 开始加载托盘模块 pid=%d ppid=%d heartbeat=%s" %
+        (os.getpid(), os.getppid(), HEARTBEAT_FILE))
     import pystray
     log("run_tray: pystray 已加载")
 
     stop = threading.Event()
+
+    global _SYSINFO
+    try:
+        from pc_stats_client import SysInfoSender
+        _SYSINFO = SysInfoSender(find_firmware_cdc_port, log)
+        _SYSINFO.start()
+    except Exception as e:
+        log("PC状态上报启动失败: %r" % e)
+
+    threading.Thread(target=_heartbeat_loop, args=(stop,), daemon=True,
+                     name="exit-heartbeat").start()
 
     def poll_loop():
         try:
@@ -1296,18 +1618,22 @@ def run_tray():
                 info_box("WiFi同步异常: %r" % e, "WiFi同步失败")
         threading.Thread(target=_work, daemon=True).start()
 
-    def on_firmware_update(icon, item):
-        threading.Thread(target=firmware_update_flow, daemon=True).start()
+    def on_local_flash(icon, item):
+        log("托盘菜单: 本地固件更新")
+        show_local_flash()
 
     def on_exit(icon, item):
         log("托盘菜单: 退出")
+        set_exit_reason("托盘菜单退出")
         stop.set()
+        if _SYSINFO is not None:
+            _SYSINFO.stop()
         icon.stop()
 
     menu = pystray.Menu(
         pystray.MenuItem("显示状态", on_status, default=True),
         pystray.MenuItem("WiFi同步", on_wifi_sync),
-        pystray.MenuItem("更新固件", on_firmware_update),
+        pystray.MenuItem("本地固件更新", on_local_flash),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("打开日志", on_log),
         pystray.MenuItem("退出", on_exit),
@@ -1315,7 +1641,14 @@ def run_tray():
     icon = pystray.Icon("SensorAutoRotate", _tray_image(),
                         "SensorAutoRotate 传感器转屏", menu)
     threading.Thread(target=poll_loop, daemon=True).start()
-    icon.run()
+    try:
+        icon.run()
+    except Exception:
+        set_exit_reason("托盘消息循环异常: %s" % traceback.format_exc().splitlines()[-1])
+        log("托盘消息循环异常: %s" % traceback.format_exc())
+        raise
+    else:
+        set_exit_reason("托盘消息循环正常结束")
 
 def daemon_loop(stop):
     t0 = time.time()
@@ -1361,6 +1694,8 @@ def main():
         except OSError:
             pass
     ap = argparse.ArgumentParser()
+    ap.add_argument("--pick-firmware", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--pick-firmware-out", help=argparse.SUPPRESS)
     ap.add_argument("--once", action="store_true", help="读取一次加速度并显示判定")
     ap.add_argument("--calibrate", nargs="?", type=int, const=0, choices=[0, 90],
                     metavar="POSE", help="标定当前姿态为 0° 或 90° 基准")
@@ -1368,6 +1703,15 @@ def main():
                     help="立即旋转主显示器并退出")
     ap.add_argument("--remove-autorun", action="store_true", help="移除开机自启动")
     args = ap.parse_args()
+
+    if args.pick_firmware:
+        if not args.pick_firmware_out:
+            log("文件选择助手缺少 --pick-firmware-out")
+            set_exit_reason("文件选择助手缺少输出参数")
+            sys.exit(1)
+        _rc = _run_firmware_picker_helper(args.pick_firmware_out)
+        set_exit_reason("文件选择助手完成 rc=%d" % _rc)
+        sys.exit(_rc)
 
     if args.once:
         do_once()
@@ -1381,10 +1725,11 @@ def main():
     else:
         try:
             if not single_instance_gate():
+                set_exit_reason("已有实例，用户选择不接管")
                 sys.exit(0)
             run_tray()
-        except Exception:
-            import traceback
+        except Exception as e:
+            set_exit_reason("主流程异常: %s" % type(e).__name__)
             log("主流程异常: %s" % traceback.format_exc())
             raise
 

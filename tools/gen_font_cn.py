@@ -19,7 +19,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "hid-sensor-1.83", "main", "ui", "font_cn.h")
-FONT_PATH = r"H:\Downloads\AlibabaPuHuiTi-3-45-Light\AlibabaPuHuiTi-3-45-Light.ttf"
+FONT_PATH = r"F:\ComputerInit\AlibabaPuHuiTi-3-45-Light\AlibabaPuHuiTi-3-45-Light.ttf"
 FONT_LABEL = os.path.basename(FONT_PATH)
 WIDE_FONT_PATH = r"C:\Windows\Fonts\seguisym.ttf"  # 主字体缺 ⫷，会渲染成豆腐块
 WIDE_FONT_LABEL = os.path.basename(WIDE_FONT_PATH)
@@ -59,6 +59,8 @@ UI_STRINGS = [
     "待机", "等待网络连接…", "未连接网络", "正在检查更新…", "检查失败",
     "已是最新", "发现新版本", "正在下载", "下载完成", "升级失败",
     "直连", "CDN",
+    # 页面 2（PC 状态）
+    "PC 状态", "内存", "虚拟内存", "网速", "磁盘", "PC 实时 1s", "等待 PC 数据",
 ]
 
 # 额外符号（代码里直接出现的非 ASCII 字符）

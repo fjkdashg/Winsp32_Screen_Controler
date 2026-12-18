@@ -504,6 +504,10 @@ bool ota_cdc_request(uint32_t total_size)
     s_cdc.last_rx_us = esp_timer_get_time();
     s_cdc.active = true;
     s_cdc.state = CDC_FLASH_BEGIN;
+    /* ★ 必须重置 SHA256 上下文：s_cdc 是静态零初始化，h[] 全 0 不是标准 H0 初始向量。
+     * 不重置会导致设备回传用全 0 初始向量算出的 SHA，与 PC 端标准 SHA256 不符，
+     * 刷机永远卡在"SHA256 校验失败"（2026-12-18 实测定位）。 */
+    sha256_init(&s_cdc.sha);
     logs_mute(true);    /* 应答通道要干净 */
 
     if (s_cdc.task_handle == NULL) {

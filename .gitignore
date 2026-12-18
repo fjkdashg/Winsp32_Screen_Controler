@@ -26,9 +26,21 @@ firmware/hid_sensor_183_v17.2.*
 firmware/hid_sensor_183_v17.3.*
 firmware/hid_sensor_183_v17.4.*
 firmware/hid_sensor_183_v17.5.*
-firmware/hid_sensor_183_v17.6.0.*
-firmware/hid_sensor_183_v17.6.35.*
+firmware/hid_sensor_183_v17.6.0*
+firmware/hid_sensor_183_v17.6.35*
+firmware/hid_sensor_183_v17.6.46*
+firmware/hid_sensor_183_v17.6.48*
 hid-sensor-1.83/firmware/
+
+# 归档的 Python Win 端构建产物（源码/说明保留，产物不入库）
+【废弃】/host/SensorAutoRotate_python/bin/
+【废弃】/host/SensorAutoRotate_python/dist/
+【废弃】/host/SensorAutoRotate_python/build/
+【废弃】/host/SensorAutoRotate_python/__pycache__/
+
+# 临时 CDC 调试输出
+tools/cdc_boot_log.txt
+tools/cdc_cmd_out.txt
 
 # 发布说明仅作为 GitHub Release 资产分发，不纳入 git
 RELEASE_NOTES_*.md

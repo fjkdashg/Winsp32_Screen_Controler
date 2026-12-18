@@ -124,3 +124,4 @@ Set-Location 'F:\WorkBuddy_Project\display-auto-rotate\Winsp32_Screen_Controler'
 - **BOOT + 插拔 Type-C 物理烧录前须确认用户在场**；OTA / CDC 直传更新可自动执行（2026-12-19 更新）。
 - 本地固件更新在 Win 端用标准 `BackgroundWorker`（DoWork/ReportProgress/RunWorkerCompleted/CancelAsync），
   不要自建异步/线程编组（曾致进度窗"未响应"并退出）。
+  **该方案已由用户实机复测通过（2026-12-19）：OTA/CDC 传输全程进度窗正常、无"未响应"、无退出。**

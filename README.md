@@ -12,7 +12,7 @@
 
 这样把「姿态判定」放在离传感器最近的固件里，Windows 端不做二次判断，避免两套逻辑互相打架（历史上曾出现"固件显示横屏、显示器被转成竖屏"的问题）。
 
-> 当前源码构建序号为 **51**（`Winsp32_Screen_Controler/version_build.txt`）；最新公开发布为 **v17.6.49**（见 [Releases](https://github.com/fjkdashg/Winsp32_Screen_Controler/releases)）。
+> 当前固件与 Windows 端主版本均为 **20**（版本规则 M.m.b，固件 `20.0.0`、Windows 端 `20.0.0`）；最新公开发布为 **v20.0.0**（见 [Releases](https://github.com/fjkdashg/Winsp32_Screen_Controler/releases)）。
 
 ---
 
@@ -86,7 +86,7 @@ CDC 调试口命令（115200）：`HELP` / `?`、`STATUS`、`VER`、`WIFI <ssid>
 
 ### Windows 端功能手册
 
-下载 Release 中的 `SensorAutoRotateNet_v17.6.49.zip`，解压后运行 `SensorAutoRotateNet.exe`（单文件 + 几个 WPF 原生伴随 dll 必须同目录）。
+下载 Release 中的 `SensorAutoRotateNet_v20.0.0.zip`，解压后运行 `SensorAutoRotateNet.exe`（单文件 + 几个 WPF 原生伴随 dll 必须同目录）。托盘「显示状态」窗口首行会显示 Win 程序版本号。
 
 **托盘菜单**
 
@@ -116,7 +116,7 @@ SensorAutoRotateNet.exe --test-picker          # 隔离测试文件选择框
 
 ### 1. 新设备全量烧录
 
-1. 从 [Releases](https://github.com/fjkdashg/Winsp32_Screen_Controler/releases) 下载 `hid_sensor_183_v17.6.49_full_flash.zip`（旧 Release 仍用旧资产名；后续版本改为 `Winsp32_Screen_Controler_vX.Y.Z_full_flash.zip`）。
+1. 从 [Releases](https://github.com/fjkdashg/Winsp32_Screen_Controler/releases) 下载 `Winsp32_Screen_Controler_v20.0.0_full_flash.zip`（历史 v17.6.49 及更早 Release 沿用旧名 `hid_sensor_183*`，不做追溯修改）。
 2. **按住 BOOT 键再插拔 Type-C**，进入 ROM 下载模式（设备管理器出现 `USB JTAG/serial debug unit`）。
 3. 用 ESP-IDF 工具烧录 bootloader / partition-table / ota_data / app：
    ```powershell
@@ -202,15 +202,19 @@ E:\Python313\python.exe tools/ui_preview_audit.py
 
 **改动 UI 中文文案务必**：先把新字加入 `UI_STRINGS` → 重新生成 `main/ui/font_cn.h` → 再编译，否则显示豆腐块。
 
-**版本号规则**（主版本.次版本.构建序号）：
+**版本号规则**（主版本.次版本.构建序号）：固件与 Windows 端采用**完全相同**的 `M.m.b` 规则，可独立递增。
 
-| 字段 | 递增条件 | 操作 |
-|---|---|---|
-| 构建序号 | 每次成功构建自动 +1 | CMake 读 `version_build.txt` 编入固件，`tools/bump_build.py` 链接后 +1 |
-| 次版本 | 新增功能 | `python Winsp32_Screen_Controler/tools/bump_version.py minor` |
-| 主版本 | 重大方案变更 | `python Winsp32_Screen_Controler/tools/bump_version.py major --major-confirm`（须人工确认） |
+| 字段 | 递增条件 | 固件操作 | Windows 端操作 |
+|---|---|---|---|
+| 构建序号 b | 每次成功构建自动 +1 | CMake 读 `version_build.txt` 编入固件，`tools/bump_build.py` 链接后 +1 | csproj 读 `version_build.txt` 编入程序集，`Publish` 后 `tools/bump_version.py build` +1 |
+| 次版本 m | 新增功能，b 归 0 | `python Winsp32_Screen_Controler/tools/bump_version.py minor` | `python host/SensorAutoRotateCSharp/tools/bump_version.py minor` |
+| 主版本 M | 重大方案变更，m/b 归 0 | `python Winsp32_Screen_Controler/tools/bump_version.py major --major-confirm`（须人工确认） | `python host/SensorAutoRotateCSharp/tools/bump_version.py major --major-confirm`（须人工确认） |
 
-**发布流程**：更新版本 → 编译 → 把 `build/Winsp32_Screen_Controler.bin` 上传为 Release 资产 `Winsp32_Screen_Controler.bin` → 归档带版本 OTA 包与全量烧录包到仓库根 `firmware/` → 打 tag `vX.Y.Z`。OTA 按 tag 判断版本；`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。
+- 固件版本真源文件：`Winsp32_Screen_Controler/version_build.txt` + `CMakeLists.txt` 中的 `project(... VERSION M.m.${VERSION_BUILD_STR})`。
+- Windows 端版本真源文件：`host/SensorAutoRotateCSharp/version_major.txt` / `version_minor.txt` / `version_build.txt`，由 csproj 注入 `AssemblyVersion` / `FileVersion` / `InformationalVersion`，托盘「显示状态」可见。
+- 两端当前均为 **20.0.0**。
+
+**发布流程**：更新版本 → 编译固件与 Win 程序 → 把 `build/Winsp32_Screen_Controler.bin` 上传为 Release 资产 `Winsp32_Screen_Controler.bin` → 归档带版本 OTA 包、全量烧录包与 `SensorAutoRotateNet_vX.Y.Z.zip` 到仓库根 `firmware/` → 打 tag `vX.Y.Z`。OTA 按 tag 判断版本；`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。
 
 **协作约束**：每次构建 Windows 端后必须杀旧实例并重启、确认进程存活；需要用户物理操作（转板、按键、插拔）必须先确认用户在场；AI 助手禁止主动触发 OTA（只允许 `VER` / `STATUS` 只读查询）。
 

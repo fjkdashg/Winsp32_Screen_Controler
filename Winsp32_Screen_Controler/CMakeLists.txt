@@ -16,7 +16,7 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 file(READ "${CMAKE_CURRENT_LIST_DIR}/version_build.txt" VERSION_BUILD_STR)
 string(STRIP "${VERSION_BUILD_STR}" VERSION_BUILD_STR)
 
-project(hid_sensor_183 VERSION 17.6.${VERSION_BUILD_STR})
+project(Winsp32_Screen_Controler VERSION 20.0.${VERSION_BUILD_STR})
 
 # version_build.txt 变化时触发 CMake 重新配置
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
@@ -24,7 +24,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 
 # 构建成功（重新链接）后构建序号 +1；ninja 无改动时不执行
 find_package(Python3 REQUIRED)
-add_custom_command(TARGET hid_sensor_183.elf POST_BUILD
+add_custom_command(TARGET Winsp32_Screen_Controler.elf POST_BUILD
     COMMAND ${Python3_EXECUTABLE}
             "${CMAKE_CURRENT_LIST_DIR}/tools/bump_build.py"
             "${CMAKE_CURRENT_LIST_DIR}/version_build.txt"

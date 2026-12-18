@@ -29,7 +29,7 @@
 
 ```
 Winsp32_Screen_Controler/
-├── CMakeLists.txt              project(Winsp32_Screen_Controler VERSION 17.6.x)
+├── CMakeLists.txt              project(Winsp32_Screen_Controler VERSION 20.0.x)
 ├── version_build.txt           构建序号（每次成功构建 +1）
 ├── sdkconfig.defaults          S3 / 240MHz / Octal PSRAM / 16MB Flash / TWO_OTA_LARGE
 ├── managed_components/         esp_tinyusb 3.0.0（离线副本）
@@ -186,15 +186,15 @@ pnputil /restart-device "USB\VID_303A&PID_1014\183-V4"
 
 ## 八、版本与发布
 
-固件版本由顶层 `CMakeLists.txt` 的 `project(... VERSION 17.6.x)` 与 `version_build.txt` 定义：
+固件版本由顶层 `CMakeLists.txt` 的 `project(... VERSION M.m.${VERSION_BUILD_STR})` 与 `version_build.txt` 定义（当前 **20.0.0**）。Windows 端采用**完全相同**的 `M.m.b` 规则（真源文件 `host/SensorAutoRotateCSharp/version_major.txt` / `version_minor.txt` / `version_build.txt`，当前同为 **20.0.0**）。
 
-| 字段 | 递增条件 | 操作 |
-|---|---|---|
-| 构建序号 | 每次成功构建 | CMake 读计数编入固件，`tools/bump_build.py` 链接后 +1 |
-| 次版本 | 新增功能 | `python tools/bump_version.py minor` |
-| 主版本 | 重大变更 | `python tools/bump_version.py major --major-confirm`（须人工确认） |
+| 字段 | 递增条件 | 固件操作 | Windows 端操作 |
+|---|---|---|---|
+| 构建序号 b | 每次成功构建 | CMake 读计数编入，`tools/bump_build.py` 链接后 +1 | csproj 读计数编入程序集，`Publish` 后 `bump_version.py build` +1 |
+| 次版本 m | 新增功能，b 归 0 | `python tools/bump_version.py minor` | `python host/SensorAutoRotateCSharp/tools/bump_version.py minor` |
+| 主版本 M | 重大变更，m/b 归 0 | `python tools/bump_version.py major --major-confirm`（须人工确认） | `python host/SensorAutoRotateCSharp/tools/bump_version.py major --major-confirm`（须人工确认） |
 
-发布：编译 → 上传 `build/Winsp32_Screen_Controler.bin` 为 Release 资产 `Winsp32_Screen_Controler.bin` → 归档带版本 OTA 包与全量烧录包到仓库根 `firmware/`（jsDelivr 回退依赖此路径）→ 打 tag `vX.Y.Z`。`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。
+发布：编译 → 上传 `build/Winsp32_Screen_Controler.bin` 为 Release 资产 `Winsp32_Screen_Controler.bin` → 归档带版本 OTA 包、全量烧录包与 `SensorAutoRotateNet_vX.Y.Z.zip` 到仓库根 `firmware/`（jsDelivr 回退依赖此路径）→ 打 tag `vX.Y.Z`。`RELEASE_NOTES_*.md` 仅作 Release 资产，不入库。
 
 > 已发布的历史 Release（如 v17.6.49）资产仍沿用旧名 `hid_sensor_183*`，用户已确认不做追溯修改。
 

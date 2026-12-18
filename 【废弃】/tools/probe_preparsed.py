@@ -4,7 +4,7 @@ import ctypes
 from ctypes import wintypes
 import sys, os
 
-sys.path.insert(0, r"F:\WorkBuddy_Project\display-auto-rotate\hid-sensor-1.83\tools")
+sys.path.insert(0, r"F:\WorkBuddy_Project\display-auto-rotate\Winsp32_Screen_Controler\tools")
 from hid_diag import open_target_device, hid, kernel32, GUID
 
 paths = open_target_device(lambda p: ("VID_303A" in p.upper() and "MI_02" in p.upper()))

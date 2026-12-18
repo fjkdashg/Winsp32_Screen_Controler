@@ -18,7 +18,7 @@ import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "hid-sensor-1.83", "main", "ui", "font_cn.h")
+OUT = os.path.join(os.path.dirname(__file__), "..", "Winsp32_Screen_Controler", "main", "ui", "font_cn.h")
 FONT_PATH = r"F:\ComputerInit\AlibabaPuHuiTi-3-45-Light\AlibabaPuHuiTi-3-45-Light.ttf"
 FONT_LABEL = os.path.basename(FONT_PATH)
 WIDE_FONT_PATH = r"C:\Windows\Fonts\seguisym.ttf"  # 主字体缺 ⫷，会渲染成豆腐块

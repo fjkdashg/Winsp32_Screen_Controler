@@ -11,7 +11,7 @@
     "clangd.arguments": [
       "--background-index",
       "--query-driver=**",
-      "--compile-commands-dir=x:\\DevProjects\\WorkBuddy\\display-auto-rotate\\hid-sensor-1.83\\build"
+      "--compile-commands-dir=x:\\DevProjects\\WorkBuddy\\display-auto-rotate\\Winsp32_Screen_Controler\\build"
     ],
     "idf.port": "COM5"
 }

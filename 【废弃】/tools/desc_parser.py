@@ -8,7 +8,7 @@ import re, sys, struct
 
 def extract_desc(variant_idx=4):
     """从 hid_report_variants.c 抽取指定变体的描述符字节"""
-    src = open(r"F:\WorkBuddy_Project\display-auto-rotate\hid-sensor-1.83\main\hid_report_variants.c",
+    src = open(r"F:\WorkBuddy_Project\display-auto-rotate\Winsp32_Screen_Controler\main\hid_report_variants.c",
                encoding="utf-8").read()
     # 找该变体的描述符数组: 形如 const uint8_t hid_report_descriptor_V<n>[] = {...};
     m = re.search(r"s_desc_v%d\s*\[\]\s*=\s*\{(.*?)\};" % variant_idx, src, re.S)

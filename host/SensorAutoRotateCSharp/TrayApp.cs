@@ -234,7 +234,8 @@ namespace SensorAutoRotate
                 int cur = DisplayRotation.GetOrientation();
                 int reported = _lastReportedQuad;
                 string msg = string.Format(
-                    "显示器方向: {0}\n固件报告方向: {1}\n判定方: 固件（本程序只执行）\n",
+                    "Win程序版本: {0}\n显示器方向: {1}\n固件报告方向: {2}\n判定方: 固件（本程序只执行）\n",
+                    Application.ProductVersion,
                     DisplayRotation.Name(cur),
                     reported < 0 ? "暂未收到" : DisplayRotation.Name(reported) + " (Q" + reported + ")");
                 OnUi(() => CopyableDialog.Info(msg));

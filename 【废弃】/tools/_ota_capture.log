@@ -174,7 +174,7 @@ E (193343) lcd_panel.st7789: panel_st7789_draw_bitmap(229): io tx color failed
 I (193367) esp-x509-crt-bundle: Certificate validated
 I (195044) ota: latest release: v17.1.3
 I (195044) ota: current=17.1.2 remote=v17.1.3
-I (195044) ota: downloading (github) https://github.com/fjkdashg/display-controler/releases/download/v17.1.3/hid_sensor_183.bin
+I (195044) ota: downloading (github) https://github.com/fjkdashg/Winsp32_Screen_Controler/releases/download/v17.1.3/Winsp32_Screen_Controler.bin
 I (195311) hid: burst #4350 sent (4 reports)
 E (195416) lcd_panel.io.spi: panel_io_spi_tx_color(406): spi transmit (queue) color failed
 E (195417) lcd_panel.st7789: panel_st7789_draw_bitmap(229): io tx color failed
@@ -282,7 +282,7 @@ E (217642) HTTP_CLIENT: Connection failed, sock < 0
 E (217642) esp_https_ota: Failed to open HTTP connection: ESP_ERR_HTTP_CONNECT
 E (217642) esp_https_ota: Failed to establish HTTP connection
 W (217642) ota: download via github failed: ESP_ERR_HTTP_CONNECT, trying cdn fallback
-I (217643) ota: downloading (cdn) https://cdn.jsdelivr.net/gh/fjkdashg/display-controler@v17.1.3/firmware/hid_sensor_183_v17.1.3_ota.bin
+I (217643) ota: downloading (cdn) https://cdn.jsdelivr.net/gh/fjkdashg/Winsp32_Screen_Controler@v17.1.3/firmware/Winsp32_Screen_Controler_v17.1.3_ota.bin
 I (218472) hid: burst #4850 sent (4 reports)
 I (219036) hid: GET_REPORT FEATURE id=1 reqlen=11 -> 11B [01 40 00 00 00 ...]
 I (219037) hid: SET_REPORT type=3 id=1 len=11 data=[01 F4 01 00 00 00 C0 FF 5F 00 20 ]

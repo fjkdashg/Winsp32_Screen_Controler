@@ -3,7 +3,7 @@
 # -> 推导 wire 报告长度（多 ReportId 时 wire = 1B id + payload）
 import re
 
-src = open(r"F:\WorkBuddy_Project\display-auto-rotate\hid-sensor-1.83\main\hid_report_variants.c",
+src = open(r"F:\WorkBuddy_Project\display-auto-rotate\Winsp32_Screen_Controler\main\hid_report_variants.c",
            encoding="utf-8").read()
 m = re.search(r"s_desc_v4\[\]\s*=\s*\{(.*?)\};", src, re.S)
 data = [int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", m.group(1))]

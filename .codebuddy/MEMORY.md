@@ -1,25 +1,25 @@
-# 项目记忆：display-controler / display-auto-rotate
+# 项目记忆：Winsp32_Screen_Controler / display-auto-rotate
 
 ## v17.0.0 OTA 决策（2026-11-28）
 
-- 主固件：`hid-sensor-1.83/`，ESP-IDF v6.1.0，ESP32-S3，USB HID 传感器。
+- 主固件：`Winsp32_Screen_Controler/`，ESP-IDF v6.1.0，ESP32-S3，USB HID 传感器。
 - 新增 Wi-Fi STA + GitHub Releases OTA：
-  - 仓库：`fjkdashg/display-controler`（公开）。
-  - Release 查询：`https://api.github.com/repos/fjkdashg/display-controler/releases/latest`。
-  - 固件资源名固定为 `hid_sensor_183.bin`，版本取 release 的 `tag_name`。
-  - 当前应用版本来自顶层 `project(hid_sensor_183 VERSION 17.0.0)`。
+  - 仓库：`fjkdashg/Winsp32_Screen_Controler`（公开）。
+  - Release 查询：`https://api.github.com/repos/fjkdashg/Winsp32_Screen_Controler/releases/latest`。
+  - 固件资源名固定为 `Winsp32_Screen_Controler.bin`，版本取 release 的 `tag_name`。
+  - 当前应用版本来自顶层 `project(Winsp32_Screen_Controler VERSION 17.0.0)`。
 - Wi-Fi 凭据策略（用户确认）：**不把密码写入源码或公开 Release 固件**。
   首次通过 CDC 口发送 `WIFI <ssid> <password>`，保存到 NVS 命名空间 `sensorota`；
   Windows 端通过 `SensorAutoRotate.exe` 托盘菜单 **WiFi同步** 选择 SSID 并手动输入密码下发。
 - 分区方案：从 `SINGLE_APP_LARGE` 切到 `TWO_OTA_LARGE`；首次必须从 USB 全量烧录
-  `firmware/hid_sensor_183_v17.0.0_full_flash.zip`（含 bootloader/分区表/ota_data/app）。
+  `firmware/Winsp32_Screen_Controler_v17.0.0_full_flash.zip`（含 bootloader/分区表/ota_data/app）。
 - CDC 命令：`0..7`/`v` 保持原有诊断；新增 `WIFI <ssid> <password>`、`OTA`/`u`、`STATUS`、`VER`、`HELP`。
 - OTA TLS 使用 mbedTLS certificate bundle，不禁用证书校验；Release 下载链接来自 GitHub API，不硬编码。
 - 构建命令：
-  `idf.py -C hid-sensor-1.83 build`
+  `idf.py -C Winsp32_Screen_Controler build`
   （需先执行 `C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1`）。
-- 发布资产：Windows 端 `SensorAutoRotate.exe`；固件端 `hid_sensor_183.bin`、
-  `hid_sensor_183_v17.0.0_ota.bin`、`hid_sensor_183_v17.0.0_full_flash.zip`。
+- 发布资产：Windows 端 `SensorAutoRotate.exe`；固件端 `Winsp32_Screen_Controler.bin`、
+  `Winsp32_Screen_Controler_v17.0.0_ota.bin`、`Winsp32_Screen_Controler_v17.0.0_full_flash.zip`。
 
 ## v17.1.0 滑动菜单与 PC WiFi同步（2026-11-28）
 
@@ -31,8 +31,8 @@
   开机改成只查询版本，不再自动下载；CDC `OTA`/`u` 仍是自动下载+重启。
 - PC 托盘菜单新增 `WiFi同步`：自动读取当前 Windows Wi-Fi 配置，经 CDC 写入设备 NVS；
   PyInstaller spec 已加入 `serial` hiddenimports。
-- v17.1.0 资产：固件 `hid_sensor_183.bin`、`hid_sensor_183_v17.1.0_ota.bin`、
-  `hid_sensor_183_v17.1.0_full_flash.zip`；Windows `SensorAutoRotate.exe`（含 WiFi同步）。
+- v17.1.0 资产：固件 `Winsp32_Screen_Controler.bin`、`Winsp32_Screen_Controler_v17.1.0_ota.bin`、
+  `Winsp32_Screen_Controler_v17.1.0_full_flash.zip`；Windows `SensorAutoRotate.exe`（含 WiFi同步）。
 
 ## WiFi 同步链路排障记录（2026-11-28 实机打通）
 
@@ -54,7 +54,7 @@
 ## v17.1.1 发布（2026-11-28）
 
 - 版本升 17.1.1；包含 WiFi 下发链路三项修复（CDC RX 排空 / 行首 legacy 命令 / authmode WPA_WPA2）。
-- PC exe 已重建（确认等待 3s）；资产：`hid_sensor_183.bin`（OTA 主资产名固定）+ 带版本名 ota.bin /
+- PC exe 已重建（确认等待 3s）；资产：`Winsp32_Screen_Controler.bin`（OTA 主资产名固定）+ 带版本名 ota.bin /
   full_flash.zip / SensorAutoRotate.exe，SHA256 见 RELEASE_NOTES_v17.1.1.md。
 - 发布流程（无 gh CLI，用 Git 凭据管理器 token 调 GitHub API，脚本用完即删）：
   git add -A → commit → push origin main → POST /releases（tag_name=v17.1.1, target main）→
@@ -74,8 +74,8 @@
   `@<sha>` 路径不可变无缓存问题。SHA 解析失败才退回 tag 路径。
 - github.com 直连 TLS 超时（ESP_ERR_HTTP_CONNECT）而 api.github.com 正常——回退链路为：
   Release asset URL（github.com）→ cdn.jsdelivr.net `@<sha>`。
-- 发版流程注意：asset `hid_sensor_183.bin` 名固定；每版 tag 必须含
-  `firmware/hid_sensor_183_vX.Y.Z_ota.bin`；先 commit/push 再建 Release。
+- 发版流程注意：asset `Winsp32_Screen_Controler.bin` 名固定；每版 tag 必须含
+  `firmware/Winsp32_Screen_Controler_vX.Y.Z_ota.bin`；先 commit/push 再建 Release。
 
 ## 项目目录清理（2026-11-28）
 
@@ -84,7 +84,7 @@
   旧工程、v14–v17.1.3 固件资产、方案 A 旧 host（auto_rotate_service 等）、SensorAutoRotate.cs
   旧 C# 实现、tools 历史调试脚本、v15 前归档 zip）。
 - **规则：除非用户明确指令，后续不得参考【废弃】内任何资料**；当前生效内容仅以
-  README.md、01-项目经验总结.md、hid-sensor-1.83/、host/SensorAutoRotate/、
+  README.md、01-项目经验总结.md、Winsp32_Screen_Controler/、host/SensorAutoRotate/、
   firmware/v17.1.4 资产、tools/（cdc_send.py、read_cdc_log.py、switch_variant.py、
   watch_rotation.ps1）为准。
 - 清理后已验证：idf.py build 与 PyInstaller 构建均通过，当前代码无对归档内容的引用。
@@ -114,7 +114,7 @@
 - 规则（全局，适用于本项目及未来所有项目）：格式 **主.次.构建**。
   构建序号每次成功构建自动 +1；新增功能 → 次版本号 +1 且构建序号归 0；
   主版本号永不自动递增，整体方案重大变动须用户明确确认后手动递增。
-- 本项目实现：`hid-sensor-1.83/version_build.txt` 计数 + CMakeLists 配置期读入
+- 本项目实现：`Winsp32_Screen_Controler/version_build.txt` 计数 + CMakeLists 配置期读入
   `project(... VERSION 17.1.${VERSION_BUILD_STR})` + `CMAKE_CONFIGURE_DEPENDS` 触发重配置
   + POST_BUILD `tools/bump_build.py` 计数+1；`tools/bump_version.py minor|major --major-confirm`
   管 feature/major（major 无 --major-confirm 直接拒绝，exit 2）。
@@ -134,16 +134,16 @@
 
 ## OTA ESP_FAIL 根因与修复（2026-11-28，已实机解决）
 
-- **根因**：v17.3.0 发布时固件资产错放在 `hid-sensor-1.83/firmware/`，而设备端
-  OTA 回退 URL 写死为**仓库根 `firmware/hid_sensor_183_<tag>_ota.bin`** →
+- **根因**：v17.3.0 发布时固件资产错放在 `Winsp32_Screen_Controler/firmware/`，而设备端
+  OTA 回退 URL 写死为**仓库根 `firmware/Winsp32_Screen_Controler_<tag>_ota.bin`** →
   jsDelivr 404；同时 github.com 直连下载在本机网络 TLS 握手失败（ESP_FAIL），
   两条路全断 → UI 显示 "OTA failed: ESP_FAIL"。
-- **修复**：git mv 资产到根 `firmware/`（含 ota-v17.3.0/、覆盖根 hid_sensor_183.bin），
+- **修复**：git mv 资产到根 `firmware/`（含 ota-v17.3.0/、覆盖根 Winsp32_Screen_Controler.bin），
   commit + `tag -f v17.3.0` 强推 tag（Release 仍挂 tag 名不受影响）→
   设备解析 tag→新 commit SHA → CDN 下载成功 → 重启入 17.3.0。
 - **发版规则（今后必须遵守）**：release 固件资产一律放**仓库根 firmware/**
-  （`hid_sensor_183_vX.Y.Z_ota.bin`、`_full_flash.zip`、`ota-vX.Y.Z/` 四件、
-  覆盖根 `hid_sensor_183.bin`），`hid-sensor-1.83/firmware/` 不放 release 资产。
+  （`Winsp32_Screen_Controler_vX.Y.Z_ota.bin`、`_full_flash.zip`、`ota-vX.Y.Z/` 四件、
+  覆盖根 `Winsp32_Screen_Controler.bin`），`Winsp32_Screen_Controler/firmware/` 不放 release 资产。
 - 诊断工具 `tools/_ota_capture_once.py`（发 OTA 命令）**已删除**：
   【强制规则】OTA 升级只能由用户本人手动触发，AI 助手严禁主动发起/调度/触发
   任何 OTA（CDC 命令、脚本、API 皆然）。AI 只能做只读查询（`VER`/`STATUS`）。
@@ -198,7 +198,7 @@
 
 ## 主工程重构：模块化目录 + UI 按屏幕拆分（2026-11-28）
 
-- `hid-sensor-1.83/main/` 统一为 5 个模块目录：`app/`（main.c + board.h）、
+- `Winsp32_Screen_Controler/main/` 统一为 5 个模块目录：`app/`（main.c + board.h）、
   `drivers/`（IMU/LCD/触摸/电源/息屏设置）、`ui/`（字体与页面）、
   `usb/`（TinyUSB/CDC/HID 描述符与变体）、`net/`（Wi-Fi/OTA/CDC 固件写入）。
   `CMakeLists.txt` 用 `INCLUDE_DIRS` 暴露各目录，源码路径全部显式列出。
@@ -234,7 +234,7 @@
   16px 下清晰；生成头自动写入字体文件名。
 - 字符来源补全：新增 OTA 初始状态 `"待机"`，因此 CJK 从 114 增至 115；
   总字库 95 ASCII + 115 CJK = 5200 B（约 5.1KB）。
-- 重新生成 `hid-sensor-1.83/main/ui/font_cn.h` 后 `idf.py build` 通过，
+- 重新生成 `Winsp32_Screen_Controler/main/ui/font_cn.h` 后 `idf.py build` 通过，
   app 大小 0x11cca0（较重构版 +32 B，来自新增 1 个字形）。
 - 同步清理源码注释中已删除的 `'u'` / `'0'..'7'` 命令提示，并把
   `main/hid_report_variants.*` 路径注释更新为 `main/usb/`。
@@ -263,7 +263,7 @@
 
 - 用户指令“烧录，完成后重启设备”属于 USB 全量烧录授权，非 OTA。
 - 端口确认：`COM3` = ESP32-S3 USB-Serial/JTAG（MAC 44:bd:8d:77:54:20）。
-- 执行 `idf.py -C hid-sensor-1.83 -p COM3 -b 460800 flash`：
+- 执行 `idf.py -C Winsp32_Screen_Controler -p COM3 -b 460800 flash`：
   bootloader / partition-table / ota_data_initial / app 全部写入，
   `Hash of data verified.`，结束 `Hard resetting via RTS pin... Done`。
 - 镜像信息：App version **17.6.8**，大小 1166464 B，编译时间 2026-11-28 23:19:46，
@@ -445,7 +445,7 @@
 
 - 用户指令“烧录”按既有约定视为 USB 全量烧录授权，非 OTA。
 - 执行 `. 'C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1';
-  idf.py -C hid-sensor-1.83 -p COM3 -b 460800 flash`。
+  idf.py -C Winsp32_Screen_Controler -p COM3 -b 460800 flash`。
 - 写入 bootloader / partition-table / ota_data_initial / app，
   全部 `Hash of data verified.`，结束 `Hard resetting via RTS pin... Done`。
 - 实际烧录镜像应用版本 **17.6.23**（`version_build.txt` 最终自增到 24；
@@ -476,7 +476,7 @@
 ## 取消一级菜单页“硬件菜单”标题（2026-11-29）
 
 - 用户要求：设置页面一级菜单页取消“硬件菜单”这一行字。
-- `hid-sensor-1.83/main/ui/ui_settings_menu.c`：删除
+- `Winsp32_Screen_Controler/main/ui/ui_settings_menu.c`：删除
   `ui_draw_text_cn(..., 32, "硬件菜单", C_WHITE, 2)`；分隔线、返回按钮、
   菜单项位置与滚动范围均保持不变。
 - `tools/ui_preview_audit.py`：`menu()` 改为 `head(p,"")`，仅跳过标题绘制，
@@ -526,7 +526,7 @@
 ## USB 全量烧录（2026-11-29，用户再次明确要求“烧录”）
 
 - 执行 `. 'C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1';
-  idf.py -C hid-sensor-1.83 -p COM3 -b 460800 flash`。
+  idf.py -C Winsp32_Screen_Controler -p COM3 -b 460800 flash`。
 - bootloader / partition-table / ota_data_initial / app 全部写入并
   `Hash of data verified.`，结束 `Hard resetting via RTS pin... Done`。
 - 实际烧录镜像应用版本 **17.6.29**（`version_build.txt` 最终自增到 30；
@@ -574,7 +574,7 @@
 ## USB 全量烧录（2026-11-29，用户再次明确要求“烧录”）
 
 - 执行 `. 'C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1';
-  idf.py -C hid-sensor-1.83 -p COM3 -b 460800 flash`。
+  idf.py -C Winsp32_Screen_Controler -p COM3 -b 460800 flash`。
 - bootloader / partition-table / ota_data_initial / app 全部写入并
   `Hash of data verified.`，结束 `Hard resetting via RTS pin... Done`。
 - 实际烧录镜像应用版本 **17.6.34**（`version_build.txt` 最终自增到 35；
@@ -597,16 +597,16 @@
 ## 发布 v17.6.35 Release（2026-11-29，用户明确要求“推送 Releases”）
 
 - 当前源码/构建版本 v17.6.35（app SHA256 `FC18C5655CA1E...846097B`）。
-- 生成发布资产到仓库根 `firmware/`：`hid_sensor_183.bin`（固定名）、
-  `hid_sensor_183_v17.6.35_ota.bin`、`hid_sensor_183_v17.6.35_full_flash.zip`、
+- 生成发布资产到仓库根 `firmware/`：`Winsp32_Screen_Controler.bin`（固定名）、
+  `Winsp32_Screen_Controler_v17.6.35_ota.bin`、`Winsp32_Screen_Controler_v17.6.35_full_flash.zip`、
   `ota-v17.6.35/` 四个拆件；删除上一版 v17.6.0 资产并在 `.gitignore` 中排除。
-- 新增 `RELEASE_NOTES_v17.6.35.md`，同步更新根目录 README、`hid-sensor-1.83/README.md`
+- 新增 `RELEASE_NOTES_v17.6.35.md`，同步更新根目录 README、`Winsp32_Screen_Controler/README.md`
   与 `01-项目经验总结.md` 的版本说明。
 - 用户明确要求推送 Release，按流程先提交并推送包含 `.codebuddy/` 的项目记忆
   （提交 `60a8b22 release: v17.6.35 firmware assets and release notes`）。
 - 已创建 GitHub Release **v17.6.35**，id `461702149`，
-  URL https://github.com/fjkdashg/display-controler/releases/tag/v17.6.35；
-  上传 7 个资产：版本 OTA bin、全量烧录 zip、四个拆件（含固定名 `hid_sensor_183.bin`）、
+  URL https://github.com/fjkdashg/Winsp32_Screen_Controler/releases/tag/v17.6.35；
+  上传 7 个资产：版本 OTA bin、全量烧录 zip、四个拆件（含固定名 `Winsp32_Screen_Controler.bin`）、
   Release Notes，API 只读复核资产数量与大小均正确。
 - 一次性上传脚本 `tools/_release_17635.ps1` 已删除。
 - 未触发设备 OTA；升级必须由用户本人操作。
@@ -624,17 +624,17 @@
 - 执行 `idf.py clean` + `idf.py build`，确保构建序号递增；镜像版本 **v17.6.36**
   （`version_build.txt` 现为 37，下一次构建会从 37 递增），app SHA256
   `2214AEBCFF3ED5AFCC264FCA1924CE730EAA0808E24DBB028F8C00449A539423`。
-- 生成 `firmware/` 资产：`hid_sensor_183.bin`、`hid_sensor_183_v17.6.36_ota.bin`、
-  `hid_sensor_183_v17.6.36_full_flash.zip`、`ota-v17.6.36/` 四个拆件；
+- 生成 `firmware/` 资产：`Winsp32_Screen_Controler.bin`、`Winsp32_Screen_Controler_v17.6.36_ota.bin`、
+  `Winsp32_Screen_Controler_v17.6.36_full_flash.zip`、`ota-v17.6.36/` 四个拆件；
   删除 v17.6.35 资产并在 `.gitignore` 中排除。
 - 本地生成 `RELEASE_NOTES_v17.6.36.md`（不提交 git，仅上传 Release）；
-  根目录 README、`hid-sensor-1.83/README.md`、`01-项目经验总结.md`
+  根目录 README、`Winsp32_Screen_Controler/README.md`、`01-项目经验总结.md`
   的版本说明更新到 v17.6.36。
 - 已按流程提交并推送包含 `.codebuddy/` 的项目记忆
   （提交 `2913d62 release: v17.6.36 firmware assets and docs`）。
 - 已创建 GitHub Release **v17.6.36**，id `461707600`，
-  URL https://github.com/fjkdashg/display-controler/releases/tag/v17.6.36；
-  上传 7 个资产：版本 OTA bin、全量烧录 zip、四个拆件（含固定名 `hid_sensor_183.bin`）、
+  URL https://github.com/fjkdashg/Winsp32_Screen_Controler/releases/tag/v17.6.36；
+  上传 7 个资产：版本 OTA bin、全量烧录 zip、四个拆件（含固定名 `Winsp32_Screen_Controler.bin`）、
   Release Notes，API 只读复核资产数量与大小均正确。
 - 一次性上传脚本 `tools/_release_17636.ps1` 已删除。
 - 未触发设备 OTA；升级必须由用户本人操作。

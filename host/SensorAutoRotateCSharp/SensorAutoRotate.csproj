@@ -8,11 +8,26 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SensorAutoRotateNet</AssemblyName>
     <RootNamespace>SensorAutoRotate</RootNamespace>
-    <ApplicationIcon>..\SensorAutoRotate\旋转屏幕.ico</ApplicationIcon>
+    <ApplicationIcon>旋转屏幕.ico</ApplicationIcon>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishSingleFile>true</PublishSingleFile>
+  </PropertyGroup>
+
+  <!-- 版本号（规则与固件一致：主.次.构建，三个文件为唯一真源） -->
+  <PropertyGroup>
+    <AppVersionMajor>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/version_major.txt').Trim())</AppVersionMajor>
+    <AppVersionMinor>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/version_minor.txt').Trim())</AppVersionMinor>
+    <AppVersionBuild>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/version_build.txt').Trim())</AppVersionBuild>
+    <AppVersion>$(AppVersionMajor).$(AppVersionMinor).$(AppVersionBuild)</AppVersion>
+    <Version>$(AppVersion)</Version>
+    <AssemblyVersion>$(AppVersion)</AssemblyVersion>
+    <FileVersion>$(AppVersion)</FileVersion>
+    <InformationalVersion>$(AppVersion)</InformationalVersion>
+    <ProductVersion>$(AppVersion)</ProductVersion>
+    <!-- 不追加 git commit 后缀，保持与固件一致的纯 M.m.b -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <!-- Windows.Devices.Sensors.Accelerometer 由 net8.0-windows10.0.19041.0 TFM 自动投影，无需手动引包 -->
@@ -22,7 +37,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\SensorAutoRotate\旋转屏幕.ico" LogicalName="SensorAutoRotate.TrayIcon.ico" />
+    <EmbeddedResource Include="旋转屏幕.ico" LogicalName="SensorAutoRotate.TrayIcon.ico" />
   </ItemGroup>
+
+  <!-- 发布成功后构建序号 +1（与固件 POST_BUILD 语义一致：每次成功构建递增） -->
+  <Target Name="BumpBuildAfterPublish" AfterTargets="Publish">
+    <Exec Command="&quot;E:\Python313\python.exe&quot; &quot;$(MSBuildProjectDirectory)\tools\bump_version.py&quot; build" />
+  </Target>
 
 </Project>

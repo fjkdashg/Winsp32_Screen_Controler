@@ -9,8 +9,8 @@
 #include "esp_err.h"
 
 #define OTA_GITHUB_OWNER "fjkdashg"
-#define OTA_GITHUB_REPO  "display-controler"
-#define OTA_ASSET_NAME   "hid_sensor_183.bin"
+#define OTA_GITHUB_REPO  "Winsp32_Screen_Controler"
+#define OTA_ASSET_NAME   "Winsp32_Screen_Controler.bin"
 
 typedef enum {
     OTA_STATE_IDLE = 0,

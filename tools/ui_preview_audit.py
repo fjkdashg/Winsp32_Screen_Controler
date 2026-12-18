@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 ROOT = r"f:\WorkBuddy_Project\display-auto-rotate"
 OUT = os.path.join(ROOT, "ui_previews")
 os.makedirs(OUT, exist_ok=True)
-HH = open(os.path.join(ROOT, r"hid-sensor-1.83\main\ui\font_cn.h"), encoding="utf-8").read()
+HH = open(os.path.join(ROOT, r"Winsp32_Screen_Controler\main\ui\font_cn.h"), encoding="utf-8").read()
 
 def macro(name, default):
     m = re.search(r"#define\s+" + name + r"\s+(\d+)u?", HH)

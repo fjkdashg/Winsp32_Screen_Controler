@@ -459,7 +459,7 @@ static void ota_task(void *arg)
     }
     char jsdelivr_url[512];
     snprintf(jsdelivr_url, sizeof(jsdelivr_url),
-             "https://cdn.jsdelivr.net/gh/%s/%s@%s/firmware/hid_sensor_183_%s_ota.bin",
+             "https://cdn.jsdelivr.net/gh/%s/%s@%s/firmware/Winsp32_Screen_Controler_%s_ota.bin",
              OTA_GITHUB_OWNER, OTA_GITHUB_REPO,
              commit_sha[0] ? commit_sha : info.tag, info.tag);
 

@@ -1,6 +1,6 @@
 # ESP-IDF 构建产物
-hid-sensor-1.83/build/
-hid-sensor-1.83/sdkconfig.old
+Winsp32_Screen_Controler/build/
+Winsp32_Screen_Controler/sdkconfig.old
 
 # Python / PyInstaller 缓存
 __pycache__/
@@ -10,6 +10,7 @@ host/SensorAutoRotate/dist/
 
 # 构建产物不入库：PC exe 走 GitHub Release 资产分发
 host/SensorAutoRotate/bin/
+firmware/SensorAutoRotateNet_v*.zip
 
 # 历史版本固件资产不入库（仅保留当前版本于 firmware/，旧版走历史 Release 资产）
 firmware/ota-v17.0.*
@@ -20,17 +21,22 @@ firmware/ota-v17.4.*
 firmware/ota-v17.5.*
 firmware/ota-v17.6.0/
 firmware/ota-v17.6.35/
-firmware/hid_sensor_183_v17.0.*
-firmware/hid_sensor_183_v17.1.*
-firmware/hid_sensor_183_v17.2.*
-firmware/hid_sensor_183_v17.3.*
-firmware/hid_sensor_183_v17.4.*
-firmware/hid_sensor_183_v17.5.*
-firmware/hid_sensor_183_v17.6.0*
-firmware/hid_sensor_183_v17.6.35*
-firmware/hid_sensor_183_v17.6.46*
-firmware/hid_sensor_183_v17.6.48*
-hid-sensor-1.83/firmware/
+firmware/ota-v17.6.36/
+firmware/ota-v17.6.49/
+firmware/Winsp32_Screen_Controler_v17.0.*
+firmware/Winsp32_Screen_Controler_v17.1.*
+firmware/Winsp32_Screen_Controler_v17.2.*
+firmware/Winsp32_Screen_Controler_v17.3.*
+firmware/Winsp32_Screen_Controler_v17.4.*
+firmware/Winsp32_Screen_Controler_v17.5.*
+firmware/Winsp32_Screen_Controler_v17.6.0*
+firmware/Winsp32_Screen_Controler_v17.6.35*
+firmware/Winsp32_Screen_Controler_v17.6.46*
+firmware/Winsp32_Screen_Controler_v17.6.48*
+firmware/Winsp32_Screen_Controler_v17.6.49*
+firmware/hid_sensor_183*
+firmware/SensorAutoRotateNet_v17.6.49.zip
+Winsp32_Screen_Controler/firmware/
 
 # 归档的 Python Win 端构建产物（源码/说明保留，产物不入库）
 【废弃】/host/SensorAutoRotate_python/bin/

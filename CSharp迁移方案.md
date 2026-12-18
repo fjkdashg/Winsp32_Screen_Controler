@@ -19,7 +19,7 @@
 | ctypes 手写 `DEVMODE` / `SP_DEVICE_INTERFACE_DETAIL` | 结构体字段偏移容易错，编译期无检查 | 强类型 `[StructLayout]` 或直接用 WinForms 组件 |
 | 退出原因靠 `atexit` / signal / 心跳文件猜 | Python 解释器退出路径多且不可控 | `Application.Run` 生命周期明确，关闭托盘即真退出 |
 
-**不包含**：固件端（`hid-sensor-1.83/`）任何改动、字体/预览工具、已有发布流程。
+**不包含**：固件端（`Winsp32_Screen_Controler/`）任何改动、字体/预览工具、已有发布流程。
 
 ---
 
